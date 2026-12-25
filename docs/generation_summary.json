@@ -1,5 +1,13 @@
 {
   "fcstd": "Support_2_en_1_parametrique.FCStd",
+  "step": {
+    "file": "Support_2_en_1_assemble.step",
+    "imported_objects": 4,
+    "imported_solids": 4,
+    "valid": true,
+    "volume_mm3": 409162.5102676111,
+    "max_bounds_delta_mm": 8.526512829121202e-14
+  },
   "stl": [
     "STL/01_Base.stl",
     "STL/02_Flanc_gauche.stl",

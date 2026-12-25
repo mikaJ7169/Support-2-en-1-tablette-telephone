@@ -17,3 +17,10 @@ Les écrans sont dans le même plan par construction. Les contacts sont limités
 
 Les surfaces de surplomb sont indicatives et ne remplacent pas l’aperçu des couches. Vérifier dans Bambu Studio chaque STL avec jupe et supports, puis confirmer les dégagements sur les appareils et connecteurs réels.
 
+
+## Assemblage STEP
+
+- Fichier : `Support_2_en_1_assemble.step`.
+- Réimportation FreeCAD : **4 objets, 4 solides valides**.
+- Volume : **409162.510 mm³** ; écart maximal de boîte englobante : **0.000000 mm**.
+- Les appareils de référence ne sont pas inclus dans ce STEP.

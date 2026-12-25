@@ -567,6 +567,59 @@ def save_document(path, p, d, shapes, printed, counts, reports):
     App.closeDocument(doc.Name)
 
 
+def export_step(path, shapes):
+    import Import
+
+    names = {
+        "base": ("Base", "01_Base"),
+        "left": ("FlancGauche", "02_Flanc_gauche"),
+        "right": ("FlancDroit", "03_Flanc_droit"),
+        "crossbar": ("TraverseTelephone", "04_Traverse_telephone"),
+    }
+    doc = App.newDocument("SupportStepExport")
+    objects = []
+    for key in ("base", "left", "right", "crossbar"):
+        internal, label = names[key]
+        obj = doc.addObject("Part::Feature", internal)
+        obj.Label = label
+        obj.Shape = shapes[key]
+        objects.append(obj)
+    doc.recompute()
+    Import.export(objects, path)
+    App.closeDocument(doc.Name)
+    check = App.newDocument("SupportStepCheck")
+    Import.insert(path, check.Name)
+    imported = [obj for obj in check.Objects if obj.TypeId == "Part::Feature" and hasattr(obj, "Shape") and not obj.Shape.isNull() and len(obj.Shape.Solids) > 0]
+    imported_shapes = [obj.Shape for obj in imported]
+    solid_count = sum(len(shape.Solids) for shape in imported_shapes)
+    valid = all(shape.isValid() for shape in imported_shapes)
+    source_volume = sum(shape.Volume for shape in shapes.values())
+    imported_volume = sum(shape.Volume for shape in imported_shapes)
+    def limits(items):
+        vertices = [vertex for shape in items for vertex in shape.tessellate(0.12)[0]]
+        return (
+            min(vertex.x for vertex in vertices), max(vertex.x for vertex in vertices),
+            min(vertex.y for vertex in vertices), max(vertex.y for vertex in vertices),
+            min(vertex.z for vertex in vertices), max(vertex.z for vertex in vertices),
+        )
+    source_bounds = limits(shapes.values())
+    imported_bounds = limits(imported_shapes)
+    bounds_delta = max(abs(a - b) for a, b in zip(source_bounds, imported_bounds))
+    App.closeDocument(check.Name)
+    if len(imported) != 4 or solid_count != 4 or not valid:
+        raise RuntimeError("STEP : réimportation invalide, %d objets et %d solides" % (len(imported), solid_count))
+    if abs(source_volume - imported_volume) > max(0.01, source_volume * 1e-7) or bounds_delta > 0.01:
+        raise RuntimeError("STEP : volume ou positions modifiés — source %.9f, import %.9f, écart bornes %.9f" % (source_volume, imported_volume, bounds_delta))
+    return {
+        "file": os.path.basename(path),
+        "imported_objects": len(imported),
+        "imported_solids": solid_count,
+        "valid": valid,
+        "volume_mm3": imported_volume,
+        "max_bounds_delta_mm": bounds_delta,
+    }
+
+
 def render_views(path, d, shapes):
     import matplotlib
     matplotlib.use("Agg")
@@ -731,6 +784,15 @@ def main():
     printed, reports, errors = validate_and_export(output, d, shapes, counts)
     fcstd = os.path.join(output, "Support_2_en_1_parametrique.FCStd")
     save_document(fcstd, p, d, shapes, printed, counts, reports)
+    step_report = export_step(os.path.join(output, "Support_2_en_1_assemble.step"), shapes)
+    verification_path = os.path.join(output, "docs", "verification.json")
+    with open(verification_path, encoding="utf-8") as handle:
+        verification = json.load(handle)
+    verification["step"] = step_report
+    with open(verification_path, "w", encoding="utf-8") as handle:
+        json.dump(verification, handle, ensure_ascii=False, indent=2)
+    with open(os.path.join(output, "docs", "VERIFICATION.md"), "a", encoding="utf-8") as handle:
+        handle.write("\n## Assemblage STEP\n\n- Fichier : `%s`.\n- Réimportation FreeCAD : **%d objets, %d solides valides**.\n- Volume : **%.3f mm³** ; écart maximal de boîte englobante : **%.6f mm**.\n- Les appareils de référence ne sont pas inclus dans ce STEP.\n" % (step_report["file"], step_report["imported_objects"], step_report["imported_solids"], step_report["volume_mm3"], step_report["max_bounds_delta_mm"]))
     if args.smoke_test and not errors:
         changed = dict(p)
         changed["angle"] += 1.0
@@ -741,6 +803,7 @@ def main():
             errors.append("Test paramétrique échoué")
     summary = {
         "fcstd": os.path.basename(fcstd),
+        "step": step_report,
         "stl": [reports[key]["file"] for key in reports],
         "errors": errors,
         "dimensions": {key: reports[key]["dimensions_mm"] for key in reports},

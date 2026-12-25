@@ -24,6 +24,7 @@ Chaque pièce respecte la réserve de conception de **240 mm par axe**, soit 8 m
 ## Contenu
 
 - `Support_2_en_1_parametrique.FCStd` : feuille `Parametres`, assemblage, appareils de référence et copies orientées pour impression ;
+- `Support_2_en_1_assemble.step` : assemblage STEP des quatre pièces du support, sans les appareils de référence ;
 - `STL/` : un STL par pièce ;
 - `views/assemblee.png` : aperçu de l’implantation ;
 - `scripts/generate_support.py` : générateur FreeCAD 1.0 et contrôles reproductibles ;

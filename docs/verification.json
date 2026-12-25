@@ -130,5 +130,13 @@
       }
     }
   },
-  "limits": "Contrôles CAO et maillage seulement ; mesures réelles et aperçu Bambu Studio avec jupe/supports requis avant impression."
+  "limits": "Contrôles CAO et maillage seulement ; mesures réelles et aperçu Bambu Studio avec jupe/supports requis avant impression.",
+  "step": {
+    "file": "Support_2_en_1_assemble.step",
+    "imported_objects": 4,
+    "imported_solids": 4,
+    "valid": true,
+    "volume_mm3": 409162.5102676111,
+    "max_bounds_delta_mm": 8.526512829121202e-14
+  }
 }

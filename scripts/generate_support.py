@@ -1,964 +1,757 @@
 import argparse
-import csv
+import itertools
+import json
 import math
 import os
-import sys
 
 import FreeCAD as App
 import Part
+import Mesh
 
 
-PARAMETERS = [
-    ("Général", None, None, None, None),
-    ("Angle par rapport à la verticale", "20 deg", "angle_inclinaison", "Modifiable", "Donnée de conception"),
-    ("Jeu de montage", "0.8 mm", "jeu_montage", "Modifiable", "Choix de conception"),
-    ("Jeu sous la traverse arrière", "2 mm", "jeu_base", "Modifiable", "Choix de conception"),
-    ("Écart tablette/téléphone", "6 mm", "ecart_appareils", "Modifiable", "Choix de conception"),
-    ("Marge latérale device/rail", "2 mm", "marge_laterale", "Modifiable", "Choix de conception"),
-    ("Paroi courante", "3 mm", "paroi", "Minimum 3 mm", "Choix de conception"),
-    ("Largeur des rails", "6 mm", "rail_largeur", "Modifiable", "Choix de conception"),
-    ("Profondeur des rails", "8 mm", "rail_profondeur", "De z=15 à z=23 mm", "Choix de conception"),
-    ("Altitude arrière des rails", "23 mm", "z_arriere", "Modifiable", "Choix de conception"),
-    ("Altitude avant des rails", "15 mm", "z_rail_avant", "Modifiable", "Choix de conception"),
-    ("Bas des traverses", "=-6 mm", "y_cross_bas", "Modifiable", "Choix de conception"),
-    ("Hauteur des traverses basses", "6 mm", "cross_bas_h", "Modifiable", "Choix de conception"),
-    ("Hauteur de la traverse haute", "4 mm", "cross_haut_h", "Modifiable", "Choix de conception"),
-    ("Profondeur de base", "140 mm", "base_depth", "Modifiable", "Choix de conception"),
-    ("Minimum Y de la base", "=-100 mm", "base_y_min", "Modifiable", "Choix de conception"),
-    ("Épaisseur de base", "12 mm", "base_h", "Zone porteuse ≥ 5 mm", "Choix de conception"),
-    ("Débord de base", "6 mm", "base_overhang", "Modifiable", "Choix de conception"),
-    ("Congé extérieur de base", "4 mm", "fillet_exterieur", "3 à 5 mm", "Choix de conception"),
-    ("Congé des zones de contact", "1.5 mm", "fillet_contact", "Minimum 1,5 mm", "Choix de conception"),
-    ("Recouvrement des butées basses", "2.5 mm", "butee_bas_h", "Maximum 4 mm, dalle à valider", "Choix provisoire"),
-    ("Épaisseur des butées", "1.5 mm", "butee_t", "Modifiable", "Choix de conception"),
-    ("Tableau HONOR MagicPad4 globale", None, None, None, None),
-    ("Largeur paysage", "273.4 mm", "tablet_w", "Nominale fournie", "Donnée utilisateur"),
-    ("Hauteur paysage", "178.8 mm", "tablet_h", "Nominale fournie", "Donnée utilisateur"),
-    ("Épaisseur", "4.8 mm", "tablet_t", "Nominale fournie", "Donnée utilisateur"),
-    ("Masse", "450 g", "tablet_mass", "Nominale fournie", "Donnée utilisateur"),
-    ("Surlargeur de coque", "0 mm", "tablet_case_w", "0 = sans coque", "À mesurer si coque"),
-    ("Surhauteur de coque", "0 mm", "tablet_case_h", "0 = sans coque", "À mesurer si coque"),
-    ("Surepaisseur de coque", "0 mm", "tablet_case_t", "0 = sans coque", "À mesurer si coque"),
-    ("Téléphone Samsung Galaxy S23 standard", None, None, None, None),
-    ("Largeur paysage", "146.3 mm", "phone_w", "Nominale fournie", "Donnée utilisateur"),
-    ("Hauteur paysage", "70.9 mm", "phone_h", "Nominale fournie", "Donnée utilisateur"),
-    ("Épaisseur", "7.6 mm", "phone_t", "Nominale fournie", "Donnée utilisateur"),
-    ("Masse", "168 g", "phone_mass", "Nominale fournie", "Donnée utilisateur"),
-    ("Surlargeur de coque", "0 mm", "phone_case_w", "0 = sans coque", "À mesurer si coque"),
-    ("Surhauteur de coque", "0 mm", "phone_case_h", "0 = sans coque", "À mesurer si coque"),
-    ("Surepaisseur de coque", "0 mm", "phone_case_t", "0 = sans coque", "À mesurer si coque"),
-    ("Positions provisoires — remplacer par les mesures", None, None, None, None),
-    ("Centre port tablette, coordonnée Y", "=tablet_h_total / 2", "tablet_port_y", "PROVISOIRE — centre géométrique", "Bloquant : mesurer"),
-    ("Centre port tablette, coordonnée Z", "=tablet_t_total / 2", "tablet_port_z", "PROVISOIRE — mi-épaisseur", "Bloquant : mesurer"),
-    ("Centre port téléphone, coordonnée Y", "=phone_y + phone_h_total / 2", "phone_port_y", "PROVISOIRE — centre géométrique", "Bloquant : mesurer"),
-    ("Centre port téléphone, coordonnée Z", "=phone_t_total / 2", "phone_port_z", "PROVISOIRE — mi-épaisseur", "Bloquant : mesurer"),
-    ("Bouton alimentation tablette Y", "=tablet_h_total * 0.68", "tablet_power_y", "PROVISOIRE — pas une mesure", "Bloquant : mesurer"),
-    ("Bouton volume tablette Y", "=tablet_h_total * 0.40", "tablet_volume_y", "PROVISOIRE — pas une mesure", "Bloquant : mesurer"),
-    ("Bouton alimentation téléphone Y", "=phone_y + phone_h_total * 0.72", "phone_power_y", "PROVISOIRE — pas une mesure", "Bloquant : mesurer"),
-    ("Bouton volume téléphone Y", "=phone_y + phone_h_total * 0.28", "phone_volume_y", "PROVISOIRE — pas une mesure", "Bloquant : mesurer"),
-    ("Longueur des dégagements boutons", "24 mm", "button_cut_length", "PROVISOIRE", "Bloquant : mesurer"),
-    ("Largeur connecteur complet", "14 mm", "connector_w", "ENVELOPPE DE GABARIT", "Bloquant : mesurer les deux connecteurs"),
-    ("Épaisseur connecteur complet", "9 mm", "connector_t", "ENVELOPPE DE GABARIT", "Bloquant : mesurer les deux connecteurs"),
-    ("Diamètre câble", "4 mm", "cable_d", "ENVELOPPE DE GABARIT", "Bloquant : mesurer les deux câbles"),
-    ("Jeu connecteur", "1 mm", "connector_clearance", "Modifiable", "Choix de conception"),
-    ("Jeu câble", "0.5 mm", "cable_clearance", "Modifiable", "Choix de conception"),
-    ("Jeu latéral de sortie", "2 mm", "cable_side_clearance", "Modifiable", "Choix de conception"),
-    ("Rayon de courbure utile minimal", "20 mm", "rayon_courbure", "Exigence utilisateur", "À valider avec câble réel"),
-    ("Frottement base/bureau", "0.30", "friction", "HYPOTHÈSE NON MESURÉE", "Bloquant : mesurer"),
-    ("Poussée horizontale", "10 N", "push_force", "Exigence utilisateur", "Donnée utilisateur"),
-    ("Coefficient de sécurité exigé", "2", "safety_required", "Exigence utilisateur", "Donnée utilisateur"),
-    ("Mesures réelles validées (0/1)", "0", "measures_validated", "PROVISOIRE — 0 par défaut", "Passer à 1 après relevés et essais"),
-    ("Encombrement slicer validé (0/1)", "0", "slicer_validated", "PROVISOIRE — 0 par défaut", "Passer à 1 après aperçu supports/jupe"),
-    ("Stabilité réelle validée (0/1)", "0", "stability_validated", "PROVISOIRE — 0 par défaut", "Passer à 1 après calcul avec masse et μ réels"),
-    ("Densité PLA en g/cm³ pour cas favorable", "1.24", "pla_density", "Hypothèse de calcul", "À confirmer"),
-    ("Géométrie dérivée", None, None, None, None),
-    ("Largeur totale tablette", "=tablet_w + tablet_case_w", "tablet_w_total", "Calculée", "Formule"),
-    ("Hauteur totale tablette", "=tablet_h + tablet_case_h", "tablet_h_total", "Calculée", "Formule"),
-    ("Épaisseur totale tablette", "=tablet_t + tablet_case_t", "tablet_t_total", "Calculée", "Formule"),
-    ("Largeur totale téléphone", "=phone_w + phone_case_w", "phone_w_total", "Calculée", "Formule"),
-    ("Hauteur totale téléphone", "=phone_h + phone_case_h", "phone_h_total", "Calculée", "Formule"),
-    ("Épaisseur totale téléphone", "=phone_t + phone_case_t", "phone_t_total", "Calculée", "Formule"),
-    ("Dos tablette", "=tablet_t_total + jeu_montage", "tablet_back", "Calculé", "Formule"),
-    ("Dos téléphone", "=phone_t_total + jeu_montage", "phone_back", "Calculé", "Formule"),
-    ("Bas du téléphone", "=tablet_h_total + ecart_appareils", "phone_y", "Calculé", "Formule"),
-    ("Haut du téléphone", "=phone_y + phone_h_total", "phone_top", "Calculé", "Formule"),
-    ("X intérieur rail droit", "=tablet_w_total / 2 + marge_laterale", "right_rail_x", "Calculé", "Formule"),
-    ("X extérieur rail droit", "=right_rail_x + rail_largeur", "right_rail_outer", "Calculé", "Formule"),
-    ("X rail gauche", "=-right_rail_outer", "left_rail_x", "Calculé", "Formule"),
-    ("Largeur du support", "=2 * right_rail_outer", "support_w", "Calculée", "Formule"),
-    ("Largeur de la base", "=support_w + base_overhang", "base_w", "Calculée", "Formule"),
-    ("Origine Y du plan des écrans", "0 mm", "origin_y", "Calculée", "Formule"),
-    ("Origine Z du plan des écrans", "=0 mm - cos(angle_inclinaison) * y_cross_bas + sin(angle_inclinaison) * z_arriere + jeu_base", "origin_z", "Calculée", "Formule"),
-    ("X du port tablette", "=tablet_w_total / 2 + cable_side_clearance", "tablet_port_x", "Bord droit supposé", "Bloquant : valider le bord du port"),
-    ("X du port téléphone", "=phone_w_total / 2 + cable_side_clearance", "phone_port_x", "Bord droit supposé", "Bloquant : valider le bord du port"),
-    ("Largeur du canal", "=connector_w + 2 * connector_clearance", "channel_w", "Gabarit", "À valider"),
-    ("Rayon intérieur du guide", "=rayon_courbure + cable_d / 2 + cable_clearance", "cable_inner_r", "Garantit le rayon utile", "Formule"),
-    ("Rayon extérieur du guide", "=cable_inner_r + paroi", "cable_outer_r", "Calculé", "Formule"),
-    ("Centre X guide tablette", "=tablet_port_x", "tablet_cable_cx", "Calculé", "Formule"),
-    ("Centre Z guide tablette", "=tablet_port_z + rayon_courbure", "tablet_cable_cz", "Calculé", "Formule"),
-    ("Centre X guide téléphone", "=phone_port_x", "phone_cable_cx", "Calculé", "Formule"),
-    ("Centre Z guide téléphone", "=phone_port_z + rayon_courbure", "phone_cable_cz", "Calculé", "Formule"),
+ROWS = [
+    ("section", "Appareils et coques", None, None, None),
+    ("tablet_w", "MagicPad4 — largeur paysage", 273.4, "mm", "Constructeur HONOR"),
+    ("tablet_h", "MagicPad4 — hauteur dans le plan", 178.8, "mm", "Constructeur HONOR"),
+    ("tablet_t", "MagicPad4 — épaisseur", 4.8, "mm", "Constructeur HONOR"),
+    ("tablet_case_w", "MagicPad4 — surlargeur coque", 0.0, "mm", "Mesurer si coque"),
+    ("tablet_case_h", "MagicPad4 — surhauteur coque", 0.0, "mm", "Mesurer si coque"),
+    ("tablet_case_t", "MagicPad4 — surepaisseur coque", 0.0, "mm", "Mesurer si coque"),
+    ("tablet_corner", "MagicPad4 — rayon des coins", 8.0, "mm", "Valeur de gabarit"),
+    ("phone_w", "Galaxy S23 — largeur paysage", 146.3, "mm", "Constructeur Samsung"),
+    ("phone_h", "Galaxy S23 — hauteur dans le plan", 70.9, "mm", "Constructeur Samsung"),
+    ("phone_t", "Galaxy S23 — épaisseur", 7.6, "mm", "Constructeur Samsung"),
+    ("phone_case_w", "Galaxy S23 — surlargeur coque", 0.0, "mm", "Mesurer si coque"),
+    ("phone_case_h", "Galaxy S23 — surhauteur coque", 0.0, "mm", "Mesurer si coque"),
+    ("phone_case_t", "Galaxy S23 — surepaisseur coque", 0.0, "mm", "Mesurer si coque"),
+    ("phone_corner", "Galaxy S23 — rayon des coins", 6.0, "mm", "Valeur de gabarit"),
+    ("section", "Implantation", None, None, None),
+    ("angle", "Inclinaison par rapport à la verticale", 18.0, "deg", "Modifiable"),
+    ("origin_y", "Origine du plan des écrans — Y", -48.0, "mm", "Modifiable"),
+    ("origin_z", "Origine du plan des écrans — Z", 12.0, "mm", "Modifiable"),
+    ("device_gap", "Écart tablette / téléphone dans le plan", 12.0, "mm", "Modifiable"),
+    ("clearance", "Jeu appareil / support", 0.4, "mm", "Modifiable"),
+    ("lip_gap", "Jeu frontal des butées", 0.8, "mm", "Modifiable"),
+    ("tablet_lip_h", "Recouvrement butée tablette", 4.0, "mm", "Inférieur à la bordure active"),
+    ("phone_lip_h", "Recouvrement butée téléphone", 4.0, "mm", "Inférieur à la bordure active"),
+    ("tablet_screen_margin", "Bordure basse active tablette", 10.0, "mm", "À mesurer"),
+    ("phone_screen_margin", "Bordure basse active téléphone", 6.0, "mm", "À mesurer"),
+    ("section", "Structure en quatre pièces", None, None, None),
+    ("base_w", "Largeur de base entre flancs", 220.0, "mm", "Modifiable"),
+    ("base_depth", "Profondeur de la base", 120.0, "mm", "Modifiable"),
+    ("base_h", "Épaisseur de la base", 6.0, "mm", "Modifiable"),
+    ("base_corner", "Rayon de la base en plan", 10.0, "mm", "Modifiable"),
+    ("cheek_t", "Épaisseur des flancs", 10.0, "mm", "Modifiable"),
+    ("shelf_t", "Épaisseur des tablettes d’appui", 6.0, "mm", "Modifiable"),
+    ("lip_t", "Épaisseur des butées", 3.0, "mm", "Modifiable"),
+    ("phone_lip_w", "Largeur de la butée téléphone", 160.0, "mm", "Modifiable"),
+    ("pad_t", "Épaisseur des patins arrière", 3.0, "mm", "Modifiable"),
+    ("tablet_pad_h", "Hauteur des patins tablette", 24.0, "mm", "Modifiable"),
+    ("tablet_pad_low", "Position patin bas / hauteur tablette", 0.20, "", "Position à valider"),
+    ("tablet_pad_high", "Position patin haut / hauteur tablette", 0.80, "", "Position à valider"),
+    ("phone_pad_x", "Déport des patins téléphone", 45.0, "mm", "Position à valider"),
+    ("phone_pad_w", "Largeur des patins téléphone", 20.0, "mm", "Modifiable"),
+    ("phone_pad_h", "Hauteur des patins téléphone", 32.0, "mm", "Modifiable"),
+    ("side_stop_h", "Hauteur des butées latérales basses", 12.0, "mm", "Position à valider"),
+    ("side_stop_t", "Épaisseur des butées latérales", 2.5, "mm", "Modifiable"),
+    ("assembly_clearance", "Jeu tenon / mortaise", 0.20, "mm", "Modifiable"),
+    ("snap_h", "Saillie des ergots de retenue", 0.5, "mm", "Modifiable"),
+    ("fillet_edge", "Congé courant", 1.0, "mm", "Appliqué si le noyau le permet"),
+    ("fillet_contact", "Congé des contacts", 1.2, "mm", "Appliqué si le noyau le permet"),
+    ("section", "USB-C et câbles à droite", None, None, None),
+    ("tablet_port_ratio", "Port tablette / hauteur dans le plan", 0.50, "", "PROVISOIRE — mesurer"),
+    ("phone_port_ratio", "Port téléphone / hauteur dans le plan", 0.50, "", "PROVISOIRE — mesurer"),
+    ("tablet_guide_length", "Longueur du guide tablette", 32.0, "mm", "Modifiable"),
+    ("phone_guide_length", "Longueur du guide téléphone", 47.0, "mm", "Modifiable"),
+    ("port_clearance", "Jeu entre appareil et entrée de guide", 1.5, "mm", "Modifiable"),
+    ("connector_v", "Enveloppe connecteur dans le plan", 18.0, "mm", "PROVISOIRE — mesurer"),
+    ("connector_n", "Enveloppe connecteur en épaisseur", 12.0, "mm", "PROVISOIRE — mesurer"),
+    ("cable_slot", "Largeur de la fente de câble", 6.0, "mm", "Supérieure au câble réel"),
+    ("bellmouth", "Longueur de l’entrée évasée", 6.0, "mm", "Modifiable"),
+    ("section", "Boutons et zones à garder libres", None, None, None),
+    ("tablet_power_ratio", "Alimentation tablette / hauteur", 0.68, "", "PROVISOIRE — mesurer"),
+    ("tablet_volume_ratio", "Volume tablette / hauteur", 0.40, "", "PROVISOIRE — mesurer"),
+    ("phone_power_x", "Alimentation téléphone — X depuis centre", 40.0, "mm", "Bord supérieur en paysage"),
+    ("phone_volume_x", "Volume téléphone — X depuis centre", -40.0, "mm", "Bord supérieur en paysage"),
+    ("button_relief_l", "Longueur des dégagements boutons", 30.0, "mm", "PROVISOIRE — mesurer"),
+    ("button_relief_w", "Largeur des dégagements boutons", 24.0, "mm", "PROVISOIRE — mesurer"),
+    ("section", "Impression Bambu Lab A1", None, None, None),
+    ("build_size", "Volume machine par axe", 256.0, "mm", "Constructeur Bambu Lab"),
+    ("print_margin", "Marge réservée par côté et en Z", 8.0, "mm", "Jupe et supports à vérifier"),
 ]
 
 
-def p(alias):
-    return "Parametres." + alias
+def default_parameters():
+    return {alias: float(value) for alias, label, value, unit, note in ROWS if alias != "section"}
 
 
-def val(sheet, alias):
-    quantity = sheet.get(alias)
-    return quantity.Value if hasattr(quantity, "Value") else float(quantity)
-
-
-def add_parameter_sheet(doc):
-    sheet = doc.addObject("Spreadsheet::Sheet", "Parametres")
-    sheet.Label = "Parametres — GABARIT NON VALIDE"
-    sheet.set("A1", "Paramètre")
-    sheet.set("B1", "Valeur")
-    sheet.set("C1", "Statut")
-    sheet.set("D1", "Source / action")
-    row = 2
-    provisional_rows = []
-    formulas = []
-    for label, value, alias, status, source in PARAMETERS:
-        if value is None:
-            sheet.set("A%d" % row, label)
-            sheet.setBackground("A%d" % row, (0.82, 0.86, 0.90, 1.0))
-            sheet.setBackground("B%d" % row, (0.82, 0.86, 0.90, 1.0))
-            sheet.setBackground("C%d" % row, (0.82, 0.86, 0.90, 1.0))
-            sheet.setBackground("D%d" % row, (0.82, 0.86, 0.90, 1.0))
+def read_parameters(path):
+    values = default_parameters()
+    doc = App.openDocument(path)
+    sheet = doc.getObject("Parametres")
+    if sheet is None:
+        raise RuntimeError("Feuille Parametres absente")
+    for alias, label, value, unit, note in ROWS:
+        if alias == "section":
+            continue
+        raw = sheet.get(alias)
+        if hasattr(raw, "Value"):
+            values[alias] = float(raw.Value)
+        elif isinstance(raw, str):
+            values[alias] = float(App.Units.Quantity(raw).Value)
         else:
-            sheet.set("A%d" % row, label)
-            sheet.set("B%d" % row, "0 mm" if value.startswith("=") else value)
-            sheet.set("C%d" % row, status)
-            sheet.set("D%d" % row, source)
-            sheet.setAlias("B%d" % row, alias)
-            if value.startswith("="):
-                formulas.append(("B%d" % row, value))
-            if "PROVISOIRE" in status or "GABARIT" in status or "HYPOTHÈSE" in status or "supposé" in status:
-                provisional_rows.append(row)
-                sheet.setBackground("B%d" % row, (1.0, 0.82, 0.55, 1.0))
-        row += 1
-    for cell, formula in formulas:
-        sheet.set(cell, formula)
-    for r in provisional_rows:
-        sheet.setBackground("C%d" % r, (1.0, 0.82, 0.55, 1.0))
-    sheet.setColumnWidth("A", 270)
-    sheet.setColumnWidth("B", 150)
-    sheet.setColumnWidth("C", 230)
-    sheet.setColumnWidth("D", 260)
-    sheet.set("F1", "AVERTISSEMENT")
-    sheet.set("F2", "Cellules orange = valeurs provisoires ou hypothèses. Mesurer avant impression.")
-    sheet.set("F3", "Les deux appareils sont en paysage. Le bord USB-C à droite est une hypothèse à valider.")
-    sheet.set("F4", "Le Body est l'unique pièce structurelle. Les appareils des vues ne sont pas enregistrés.")
-    sheet.setColumnWidth("F", 500)
-    doc.recompute()
-    return sheet
+            values[alias] = float(raw)
+    App.closeDocument(doc.Name)
+    return values
 
 
-def set_expression(obj, prop, expression):
-    obj.setExpression(prop, expression)
+def derive(p):
+    d = dict(p)
+    d["tw"] = p["tablet_w"] + p["tablet_case_w"]
+    d["th"] = p["tablet_h"] + p["tablet_case_h"]
+    d["tt"] = p["tablet_t"] + p["tablet_case_t"]
+    d["pw"] = p["phone_w"] + p["phone_case_w"]
+    d["ph"] = p["phone_h"] + p["phone_case_h"]
+    d["pt"] = p["phone_t"] + p["phone_case_t"]
+    d["phone_v0"] = d["th"] + p["device_gap"]
+    d["phone_top"] = d["phone_v0"] + d["ph"]
+    d["inner_x"] = p["base_w"] / 2.0
+    d["outer_x"] = d["inner_x"] + p["cheek_t"]
+    d["tenon_outer"] = d["outer_x"] - 2.5
+    d["tablet_port_v"] = d["th"] * p["tablet_port_ratio"]
+    d["phone_port_v"] = d["phone_v0"] + d["ph"] * p["phone_port_ratio"]
+    d["tablet_guide_inner"] = d["tw"] / 2.0 + p["port_clearance"]
+    d["tablet_guide_outer"] = d["tablet_guide_inner"] + p["tablet_guide_length"]
+    d["phone_guide_inner"] = d["pw"] / 2.0 + p["port_clearance"]
+    d["phone_guide_outer"] = d["phone_guide_inner"] + p["phone_guide_length"]
+    d["origin"] = App.Vector(0, p["origin_y"], p["origin_z"])
+    d["reserved"] = p["build_size"] - 2.0 * p["print_margin"]
+    return d
 
 
-def device_point(x, y, z):
-    return (
+def point(d, x, v, n):
+    a = math.radians(d["angle"])
+    return App.Vector(
         x,
-        "%s - sin(%s) * (%s) - cos(%s) * (%s)" % (p("origin_y"), p("angle_inclinaison"), y, p("angle_inclinaison"), z),
-        "%s + cos(%s) * (%s) - sin(%s) * (%s)" % (p("origin_z"), p("angle_inclinaison"), y, p("angle_inclinaison"), z),
+        d["origin"].y + v * math.sin(a) - n * math.cos(a),
+        d["origin"].z + v * math.cos(a) + n * math.sin(a),
     )
 
 
-def set_frame(obj, frame, point):
-    if frame == "device":
-        obj.Placement = App.Placement(App.Vector(), App.Rotation(App.Vector(1, 0, 0), 110))
-        set_expression(obj, "Placement.Rotation.Angle", "%s + 90 deg" % p("angle_inclinaison"))
-        coordinates = device_point(*point)
-    elif frame == "cylinder_y":
-        obj.Placement = App.Placement(App.Vector(), App.Rotation(App.Vector(1, 0, 0), 20))
-        set_expression(obj, "Placement.Rotation.Angle", p("angle_inclinaison"))
-        coordinates = device_point(*point)
-    else:
-        obj.Placement = App.Placement()
-        coordinates = point
-    for axis, expression in zip(("x", "y", "z"), coordinates):
-        set_expression(obj, "Placement.Base." + axis, expression)
+def placement(d):
+    return App.Placement(d["origin"], App.Rotation(App.Vector(1, 0, 0), 90.0 - d["angle"]))
 
 
-def check_feature(doc, obj):
-    doc.recompute()
-    if "Invalid" in obj.State or "Error" in obj.State:
-        raise RuntimeError("%s : %s" % (obj.Name, obj.State))
-    if hasattr(obj, "Shape") and not obj.Shape.isNull():
-        if not obj.Shape.isValid():
-            raise RuntimeError("%s : forme invalide" % obj.Name)
-        if len(obj.Shape.Solids) != 1:
-            raise RuntimeError("%s : %d solides au lieu de 1" % (obj.Name, len(obj.Shape.Solids)))
-
-
-def add_box(doc, body, name, label, dimensions, point, frame="device", subtract=False):
-    kind = "PartDesign::SubtractiveBox" if subtract else "PartDesign::AdditiveBox"
-    obj = body.newObject(kind, name)
-    obj.Label = label
-    for prop, expression in zip(("Length", "Width", "Height"), dimensions):
-        set_expression(obj, prop, expression)
-    set_frame(obj, frame, point)
-    check_feature(doc, obj)
-    return obj
-
-
-def add_cylinder(doc, body, name, label, radius, height, point, subtract=False):
-    kind = "PartDesign::SubtractiveCylinder" if subtract else "PartDesign::AdditiveCylinder"
-    obj = body.newObject(kind, name)
-    obj.Label = label
-    set_expression(obj, "Radius", radius)
-    set_expression(obj, "Height", height)
-    set_frame(obj, "cylinder_y", point)
-    check_feature(doc, obj)
-    return obj
-
-
-def add_fillet(doc, body, name, label, base, edges, radius):
-    if not edges:
-        return None
-    obj = body.newObject("PartDesign::Fillet", name)
-    obj.Label = label
-    obj.Base = (base, edges)
-    set_expression(obj, "Radius", radius)
-    doc.recompute()
-    if obj.Shape.isNull() or not obj.Shape.isValid() or len(obj.Shape.Solids) != 1 or "Invalid" in obj.State:
-        body.removeObject(obj)
-        body.Tip = base
-        doc.recompute()
-        return None
-    return obj
-
-
-def vertical_base_edges(shape, height):
-    result = []
-    for index, edge in enumerate(shape.Edges, 1):
-        vertices = edge.Vertexes
-        if len(vertices) != 2:
-            continue
-        a = vertices[0].Point
-        b = vertices[1].Point
-        if abs(a.x - b.x) < 1e-6 and abs(a.y - b.y) < 1e-6 and abs(abs(a.z - b.z) - height) < 1e-5:
-            result.append("Edge%d" % index)
+def globalize(shape, d):
+    result = shape.copy()
+    result.Placement = placement(d).multiply(result.Placement)
     return result
 
 
-def global_to_local(point, angle_deg, origin_y, origin_z):
-    angle = math.radians(angle_deg)
-    y = point.y - origin_y
-    z = point.z - origin_z
-    return (
-        point.x,
-        -math.sin(angle) * y + math.cos(angle) * z,
-        -math.cos(angle) * y - math.sin(angle) * z,
-    )
-
-
-def contact_edges(shape, pads, angle_deg, origin_y, origin_z):
+def parallel_edges(shape, axis):
     result = []
-    for index, edge in enumerate(shape.Edges, 1):
-        if not edge.Vertexes:
-            continue
-        local = [global_to_local(v.Point, angle_deg, origin_y, origin_z) for v in edge.Vertexes]
-        for pad in pads:
-            x, y, z, w, h = pad
-            if all(abs(q[2] - z) < 1e-4 for q in local):
-                if all(x - 1e-4 <= q[0] <= x + w + 1e-4 and y - 1e-4 <= q[1] <= y + h + 1e-4 for q in local):
-                    result.append("Edge%d" % index)
-                    break
-    return result
-
-
-def local_z_edges_at_x(shape, x, angle_deg, origin_y, origin_z):
-    result = []
-    for index, edge in enumerate(shape.Edges, 1):
+    for edge in shape.Edges:
         if len(edge.Vertexes) != 2:
             continue
-        local = [global_to_local(v.Point, angle_deg, origin_y, origin_z) for v in edge.Vertexes]
-        if all(abs(q[0] - x) < 1e-4 for q in local) and abs(local[0][1] - local[1][1]) < 1e-4 and abs(local[0][2] - local[1][2]) > 1.0:
-            result.append("Edge%d" % index)
+        a = edge.Vertexes[0].Point
+        b = edge.Vertexes[1].Point
+        delta = b.sub(a)
+        if delta.Length < 1e-7:
+            continue
+        delta.normalize()
+        if abs(delta.dot(App.Vector(*axis))) > 0.9999:
+            result.append(edge)
     return result
 
 
-def build_body(doc):
-    body = doc.addObject("PartDesign::Body", "Support_Monobloc")
-    body.Label = "Support monobloc — GABARIT NON VALIDE"
-    body.addProperty("App::PropertyString", "Statut", "Documentation")
-    body.Statut = "Gabarit non validé : mesures réelles, encombrement slicer et stabilité à valider"
-    body.addProperty("App::PropertyString", "Orientation", "Documentation")
-    body.Orientation = "MagicPad4 paysage en bas ; Galaxy S23 standard paysage au-dessus ; USB-C à droite sous réserve de mesure"
-    body.addProperty("App::PropertyString", "PlanEcrans", "Documentation")
-    body.PlanEcrans = "Les deux faces avant sont dans le plan local Z=0 ; les dos sont décalés selon leurs épaisseurs"
-
-    base = add_box(
-        doc, body, "Base", "Base large à congés",
-        (p("base_w"), p("base_depth"), p("base_h")),
-        ("-%s / 2" % p("base_w"), p("base_y_min"), "0 mm"), "global",
-    )
-    sheet = doc.getObject("Parametres")
-    base_h = val(sheet, "base_h")
-    edges = vertical_base_edges(base.Shape, base_h)
-    add_fillet(doc, body, "Conges_Base", "Congés extérieurs R4", base, edges, p("fillet_exterieur"))
-
-    add_box(doc, body, "Traverse_Bas_Tablette", "Traverse arrière basse tablette",
-            (p("support_w"), p("cross_bas_h"), p("rail_profondeur")),
-            (p("left_rail_x"), p("y_cross_bas"), p("z_rail_avant")))
-    add_box(doc, body, "Rail_Gauche", "Rail arrière gauche",
-            (p("rail_largeur"), "%s - %s + %s + 5 mm" % (p("phone_top"), p("y_cross_bas"), "1 mm"), p("rail_profondeur")),
-            (p("left_rail_x"), p("y_cross_bas"), p("z_rail_avant")))
-    add_box(doc, body, "Rail_Droit", "Rail arrière droit",
-            (p("rail_largeur"), "%s - %s + %s + 5 mm" % (p("phone_top"), p("y_cross_bas"), "1 mm"), p("rail_profondeur")),
-            (p("right_rail_x"), p("y_cross_bas"), p("z_rail_avant")))
-    add_box(doc, body, "Traverse_Bas_Telephone", "Traverse arrière du téléphone",
-            (p("support_w"), p("cross_bas_h"), p("rail_profondeur")),
-            (p("left_rail_x"), "%s - %s" % (p("phone_y"), p("cross_bas_h")), p("z_rail_avant")))
-    add_box(doc, body, "Traverse_Haut", "Traverse haute ouverte",
-            (p("support_w"), p("cross_haut_h"), p("rail_profondeur")),
-            (p("left_rail_x"), "%s + 1 mm" % p("phone_top"), p("z_rail_avant")))
-
-    for device in ("tablet", "phone"):
-        if device == "tablet":
-            width = p("tablet_w_total")
-            y0 = "0 mm"
-            offset = "18 mm"
-            pad_w = "22 mm"
-        else:
-            width = p("phone_w_total")
-            y0 = p("phone_y")
-            offset = "15 mm"
-            pad_w = "18 mm"
-        for side, sign in (("G", "-"), ("D", "")):
-            if side == "D":
-                x = "%s / 2 - %s - %s" % (width, offset, pad_w)
-            else:
-                x = "-%s / 2 + %s" % (width, offset)
-            add_box(doc, body, "Ledge_%s_%s" % (device, side), "Butée basse %s %s" % (device, side),
-                    (pad_w, "5 mm", "%s + 1 mm - (-%s)" % (p("z_rail_avant"), p("butee_t"))),
-                    (x, "%s - 5 mm" % y0, "-%s" % p("butee_t")))
-            add_box(doc, body, "Lip_%s_%s" % (device, side), "Recouvrement bas %s %s" % (device, side),
-                    (pad_w, "%s + 0.5 mm" % p("butee_bas_h"), p("butee_t")),
-                    (x, "%s - 0.5 mm" % y0, "-%s" % p("butee_t")))
-            if side == "D":
-                retainer_x = "%s / 2 + %s" % (width, p("jeu_montage"))
-                inner_x = retainer_x
-            else:
-                retainer_x = "-%s / 2 - %s - %s" % (width, p("jeu_montage"), p("paroi"))
-                inner_x = "-%s / 2 - %s" % (width, p("jeu_montage"))
-            retainer = add_box(doc, body, "Retainer_%s_%s" % (device, side), "Retenue latérale châssis %s %s" % (device, side),
-                               (p("paroi"), "13 mm", "%s + 1 mm" % p("z_rail_avant")),
-                               (retainer_x, "%s - 5 mm" % y0, "0 mm"))
-            sheet = doc.getObject("Parametres")
-            inner_value = evaluate_length_expression(doc, inner_x)
-            edges = local_z_edges_at_x(retainer.Shape, inner_value, val(sheet, "angle_inclinaison"), val(sheet, "origin_y"), val(sheet, "origin_z"))
-            add_fillet(doc, body, "Fillet_Retainer_%s_%s" % (device, side), "Congé de retenue %s %s" % (device, side),
-                       retainer, edges, p("fillet_contact"))
-
-    pads = []
-    for device in ("tablet", "phone"):
-        if device == "tablet":
-            width = p("tablet_w_total")
-            height = p("tablet_h_total")
-            back = p("tablet_back")
-            y_base = "0 mm"
-            x_offset = "35 mm"
-            pad_w = "28 mm"
-            pad_h = "22 mm"
-            pad_back = p("z_rail_avant")
-            arm_z = "13 mm"
-            rows = ("35 mm", "%s - 35 mm" % height)
-        else:
-            width = p("phone_w_total")
-            height = p("phone_h_total")
-            back = p("phone_back")
-            y_base = p("phone_y")
-            x_offset = "25 mm"
-            pad_w = "24 mm"
-            pad_h = "16 mm"
-            pad_back = "20 mm"
-            arm_z = "16 mm"
-            rows = ("%s + 18 mm" % p("phone_y"), "%s - 18 mm" % p("phone_top"))
-        for row_index, y_center in enumerate(rows):
-            for side in ("G", "D"):
-                if side == "D":
-                    pad_x = "%s / 2 - %s - %s" % (width, x_offset, pad_w)
-                    arm_x = "%s / 2 - %s - 1 mm" % (width, x_offset)
-                    arm_len = "%s - (%s) + 1 mm" % (p("right_rail_x"), arm_x)
-                else:
-                    pad_x = "-%s / 2 + %s" % (width, x_offset)
-                    arm_x = "%s - 1 mm" % p("left_rail_x")
-                    arm_len = "-%s / 2 + %s + 1 mm - (%s)" % (width, x_offset, arm_x)
-                arm_y = "%s - 4 mm" % y_center
-                add_box(doc, body, "Arm_%s_%d_%s" % (device, row_index, side), "Bras de renfort %s" % device,
-                        (arm_len, "8 mm", "5 mm"), (arm_x, arm_y, arm_z))
-                pad_y = "%s - %s / 2" % (y_center, pad_h)
-                pad_depth = "%s - (%s)" % (pad_back, back)
-                pad = add_box(doc, body, "Pad_%s_%d_%s" % (device, row_index, side), "Patin arrière localisé %s" % device,
-                              (pad_w, pad_h, pad_depth), (pad_x, pad_y, back))
-                pads.append((pad_x, pad_y, back, pad_w, pad_h))
-
-    for device in ("tablet", "phone"):
-        add_cable_guide(doc, body, device)
-
-    for device in ("tablet", "phone"):
-        for button in ("power", "volume"):
-            alias = "%s_%s_y" % (device, button)
-            rail_x = p("right_rail_x") if button == "power" else p("left_rail_x")
-            add_box(doc, body, "Cut_%s_%s" % (device, button), "Dégagement bouton %s %s" % (device, button),
-                    ("%s + 4 mm" % p("rail_largeur"), "%s + 4 mm" % p("button_cut_length"), "%s + 4 mm" % p("z_rail_avant")),
-                    ("%s - 2 mm" % rail_x, "%s - %s / 2 - 2 mm" % (p(alias), p("button_cut_length")), "-2 mm"), subtract=True)
-
-    sheet = doc.getObject("Parametres")
-    numeric_pads = []
-    for pad in pads:
-        values = []
-        for expression in pad:
-            values.append(evaluate_length_expression(doc, expression))
-        numeric_pads.append(values)
-    tip = body.Tip
-    edges = contact_edges(tip.Shape, numeric_pads, val(sheet, "angle_inclinaison"), val(sheet, "origin_y"), val(sheet, "origin_z"))
-    add_fillet(doc, body, "Conges_Contacts", "Congés R1,5 des zones de contact", tip, edges, p("fillet_contact"))
-    doc.recompute()
-    return body
-
-
-def evaluate_length_expression(doc, expression):
-    obj = doc.addObject("App::FeaturePython", "EvalTemp")
-    obj.addProperty("App::PropertyLength", "Value")
+def fillet(shape, edges, radius):
+    if not edges or radius <= 0:
+        return shape, 0
     try:
-        obj.setExpression("Value", expression)
-        doc.recompute()
-        return obj.Value.Value
-    finally:
-        doc.removeObject(obj.Name)
-        doc.recompute()
+        result = shape.makeFillet(radius, edges)
+        if result.isValid() and len(result.Solids) == 1:
+            return result, len(edges)
+    except Exception:
+        pass
+    return shape, 0
 
 
-def add_cable_guide(doc, body, device):
-    prefix = device
-    cx = p("%s_cable_cx" % prefix)
-    cz = p("%s_cable_cz" % prefix)
-    port_y = p("%s_port_y" % prefix)
-    channel = p("channel_w")
-    inner = p("cable_inner_r")
-    outer = p("cable_outer_r")
-    wall = p("paroi")
-    arm_start = "min(%s; %s - %s - 2 mm)" % (p("right_rail_x"), cx, outer)
-    arm_end = "max(%s; %s + %s + 2 mm)" % (p("right_rail_outer"), cx, outer)
-    arm_y = "%s - %s / 2 - %s" % (port_y, channel, wall)
-    add_box(doc, body, "Cable_Arm_%s" % device, "Bras latéral du guide %s" % device,
-            ("%s - (%s)" % (arm_end, arm_start), wall, wall),
-            (arm_start, arm_y, "%s - %s / 2" % (cz, wall)))
-    add_cylinder(doc, body, "Cable_Outer_%s" % device, "Guide courbe extérieur %s" % device,
-                 outer, "%s + %s" % (channel, wall),
-                 (cx, arm_y, cz))
-    add_cylinder(doc, body, "Cable_Inner_%s" % device, "Alésage du guide %s" % device,
-                 inner, "%s + 2 mm" % channel,
-                 (cx, "%s - %s / 2 - 1 mm" % (port_y, channel), cz), subtract=True)
-    full_y = "%s + %s + 4 mm" % (channel, wall)
-    start_y = "%s - %s / 2 - %s - 2 mm" % (port_y, channel, wall)
-    add_box(doc, body, "Cable_Left_%s" % device, "Ouverture du quart de guide %s" % device,
-            ("%s + 5 mm" % outer, full_y, "2 * (%s + 5 mm)" % outer),
-            ("%s - %s - 5 mm" % (cx, outer), start_y, "%s - %s - 5 mm" % (cz, outer)), subtract=True)
-    add_box(doc, body, "Cable_Top_%s" % device, "Ouverture supérieure du guide %s" % device,
-            ("2 * (%s + 5 mm)" % outer, full_y, "%s + 5 mm" % outer),
-            ("%s - %s - 5 mm" % (cx, outer), start_y, cz), subtract=True)
-    cable_x = "%s + %s + %s" % (cx, p("rayon_courbure"), p("cable_clearance"))
-    bridge_x = "%s - %s / 2 - %s" % (cable_x, p("cable_d"), wall)
-    add_box(doc, body, "Cable_Bridge_%s" % device, "Pont de retenue %s" % device,
-            ("%s + 2 * %s" % (p("cable_d"), wall), "%s + %s" % (channel, wall), "%s + 2 mm" % wall),
-            (bridge_x, arm_y, cz))
-    slot_x = "%s - %s / 2 - %s" % (cable_x, p("cable_d"), p("cable_clearance"))
-    slot_y = "%s - %s / 2 - %s" % (port_y, p("cable_d"), p("cable_clearance"))
-    slot_len = "%s / 2 + %s + %s + 2 mm" % (channel, wall, p("cable_d"))
-    add_box(doc, body, "Cable_Slot_%s" % device, "Fente de retenue ouverte %s" % device,
-            ("%s + 2 * %s" % (p("cable_d"), p("cable_clearance")), slot_len, "%s + 4 mm" % wall),
-            (slot_x, slot_y, "%s - 1 mm" % cz), subtract=True)
+def box(x, y, z, w, h, d, radius=0.0, axis=(0, 0, 1), edge_radius=0.0):
+    shape = Part.makeBox(w, h, d, App.Vector(x, y, z))
+    count = 0
+    if radius > 0:
+        shape, count = fillet(shape, parallel_edges(shape, axis), radius)
+    if edge_radius > 0:
+        candidates = [e for e in shape.Edges if e.Length > 2.0 * edge_radius]
+        shaped, added = fillet(shape, candidates, edge_radius)
+        shape = shaped
+        count += added
+    return shape, count
 
 
-def rotated_shape(shape, rotation):
+def local_box(d, x, v, n, w, h, depth, radius=0.0, axis=(0, 0, 1), edge_radius=0.0):
+    shape, count = box(x, v, n, w, h, depth, radius, axis, edge_radius)
+    return globalize(shape, d), count
+
+
+def fuse(shapes):
+    result = shapes[0]
+    if len(shapes) > 1:
+        result = result.multiFuse(shapes[1:])
+    return result.removeSplitter()
+
+
+def cut(shape, tools):
+    result = shape
+    for tool in tools:
+        result = result.cut(tool)
+    return result.removeSplitter()
+
+
+def yz(value):
+    return App.Vector(0, value[0], value[1])
+
+
+def device_shape(d, device):
+    if device == "tablet":
+        w, h, t, v0, corner = d["tw"], d["th"], d["tt"], 0.0, d["tablet_corner"]
+    else:
+        w, h, t, v0, corner = d["pw"], d["ph"], d["pt"], d["phone_v0"], d["phone_corner"]
+    shape, count = box(-w / 2.0, v0, -t, w, h, t, corner, (0, 0, 1), 0.5)
+    return globalize(shape, d)
+
+
+def make_base(d):
+    counts = {}
+    inner = d["inner_x"]
+    fit_x = -inner + d["assembly_clearance"]
+    fit_w = 2.0 * inner - 2.0 * d["assembly_clearance"]
+    base, counts["base"] = box(fit_x, -d["base_depth"] / 2.0, 0, fit_w, d["base_depth"], d["base_h"], d["base_corner"], (0, 0, 1), d["fillet_edge"])
+    shelf, counts["shelf"] = local_box(d, fit_x, -d["shelf_t"] - d["clearance"], -d["tt"] - 3.0, fit_w, d["shelf_t"], d["tt"] + 6.0, 2.0, (0, 1, 0), d["fillet_contact"])
+    lip, counts["lip"] = local_box(d, fit_x, -d["clearance"] - 0.8, d["lip_gap"], fit_w, d["tablet_lip_h"] + d["clearance"] + 0.8, d["lip_t"], 2.0, (0, 0, 1), d["fillet_contact"])
+    pieces = [base, shelf, lip]
+    tenon_z = 0.0
+    for sign in (-1, 1):
+        x = inner - 2.0 if sign > 0 else -d["tenon_outer"]
+        w = d["tenon_outer"] - inner + 2.0
+        tenon, counts["tenon"] = box(x, -45.0, tenon_z, w, 20.0, d["base_h"], 0.8, (0, 0, 1), 0.4)
+        snap, counts["snap"] = box(x, -28.0, d["base_h"], w, 2.0, d["snap_h"], 0.4, (0, 0, 1), 0.0)
+        pieces.extend([tenon, snap])
+    shape = fuse(pieces)
+    return shape, counts
+
+
+def guide_geometry(d, device):
+    if device == "tablet":
+        thick = d["tt"]
+        port_v = d["tablet_port_v"]
+        inner = d["tablet_guide_inner"]
+        outer = d["tablet_guide_outer"]
+        arm_x = d["inner_x"]
+        arm_back = -d["tt"] - 2.2
+    else:
+        thick = d["pt"]
+        port_v = d["phone_port_v"]
+        inner = d["phone_guide_inner"]
+        outer = d["phone_guide_outer"]
+        arm_x = d["phone_pad_x"] - d["phone_pad_w"] / 2.0
+        arm_back = -d["pt"] - 2.4
+    port_n = -thick / 2.0
+    head, c1 = local_box(d, inner, port_v - 15.0, port_n - 12.0, outer - inner, 30.0, 24.0, 3.0, (1, 0, 0), d["fillet_edge"])
+    arm, c2 = local_box(d, arm_x, port_v - 10.0, -25.0, outer - arm_x, 20.0, arm_back + 25.0, 1.5, (1, 0, 0), d["fillet_edge"])
+    channel, c3 = local_box(d, inner - 2.0, port_v - d["connector_v"] / 2.0, port_n - d["connector_n"] / 2.0, outer - inner + 4.0 + d["bellmouth"], d["connector_v"], d["connector_n"], 3.2, (1, 0, 0), 0.0)
+    slot, c4 = local_box(d, inner - 2.5, port_v + d["connector_v"] / 2.0 - 4.0, port_n - d["cable_slot"] / 2.0, outer - inner + 5.0 + d["bellmouth"], 9.0, d["cable_slot"], 1.5, (1, 0, 0), 0.0)
+    bell, c5 = local_box(d, outer - d["bellmouth"], port_v - (d["connector_v"] + 4.0) / 2.0, port_n - (d["connector_n"] + 4.0) / 2.0, d["bellmouth"] + 2.0, d["connector_v"] + 4.0, d["connector_n"] + 4.0, 4.0, (1, 0, 0), 0.0)
+    bell_slot, c6 = local_box(d, outer - d["bellmouth"] - 0.5, port_v + d["connector_v"] / 2.0 - 4.0, port_n - (d["cable_slot"] + 2.0) / 2.0, d["bellmouth"] + 3.0, 9.0, d["cable_slot"] + 2.0, 1.5, (1, 0, 0), 0.0)
+    return [head, arm], [channel, slot, bell, bell_slot], c1 + c2 + c3 + c4 + c5 + c6
+
+
+def side_stop_geometry(d, device, sign):
+    if device == "tablet":
+        half = d["tw"] / 2.0
+        thick = d["tt"]
+        v0 = 0.0
+    else:
+        half = d["pw"] / 2.0
+        thick = d["pt"]
+        v0 = d["phone_v0"]
+    pad_n = -thick - d["clearance"] - d["pad_t"]
+    edge = sign * (half + d["clearance"])
+    tab_x = edge if sign > 0 else edge - d["side_stop_t"]
+    tab_v = v0 - d["clearance"]
+    tab_h = d["side_stop_h"] + d["clearance"]
+    tab_n = pad_n - 1.0
+    tab, c1 = local_box(d, tab_x, tab_v, tab_n, d["side_stop_t"], tab_h, d["lip_gap"] - tab_n, 0.8, (1, 0, 0), 0.0)
+    if device == "tablet":
+        arm_x = d["inner_x"] + 0.5 if sign > 0 else tab_x
+        arm_end = tab_x + d["side_stop_t"] if sign > 0 else -d["inner_x"] - 0.5
+    else:
+        arm_x = d["phone_pad_x"] - d["phone_pad_w"] / 2.0 - 2.0 if sign > 0 else tab_x
+        arm_end = tab_x + d["side_stop_t"] if sign > 0 else -d["phone_pad_x"] + d["phone_pad_w"] / 2.0 + 2.0
+    arm, c2 = local_box(d, arm_x, tab_v, pad_n - 3.0, arm_end - arm_x, tab_h, 4.0, 0.8, (1, 0, 0), 0.0)
+    return [tab, arm], c1 + c2
+
+
+def make_crossbar(d):
+    counts = {}
+    inner = d["inner_x"]
+    v0 = d["phone_v0"]
+    fit_x = -inner + d["assembly_clearance"]
+    fit_w = 2.0 * inner - 2.0 * d["assembly_clearance"]
+    shelf, counts["shelf"] = local_box(d, fit_x, v0 - d["shelf_t"] - d["clearance"], -d["pt"] - 3.0, fit_w, d["shelf_t"], d["pt"] + 6.0, 2.0, (0, 1, 0), d["fillet_contact"])
+    lip, counts["lip"] = local_box(d, -d["phone_lip_w"] / 2.0, v0 - d["clearance"] - 0.8, d["lip_gap"], d["phone_lip_w"], d["phone_lip_h"] + d["clearance"] + 0.8, d["lip_t"], 2.0, (0, 0, 1), d["fillet_contact"])
+    pieces = [shelf, lip]
+    pad_n = -d["pt"] - d["clearance"] - d["pad_t"]
+    for sign in (-1, 1):
+        x = sign * d["phone_pad_x"] - d["phone_pad_w"] / 2.0
+        pad, counts["pads"] = local_box(d, x, v0 - d["shelf_t"], pad_n - 0.5, d["phone_pad_w"], d["shelf_t"] + d["phone_pad_h"], d["pad_t"] + 0.5, 3.0, (0, 0, 1), d["fillet_contact"])
+        pieces.append(pad)
+        stops, added = side_stop_geometry(d, "phone", sign)
+        pieces.extend(stops)
+        counts["side_stops"] = counts.get("side_stops", 0) + added
+    guides, cuts, counts["guide"] = guide_geometry(d, "phone")
+    pieces.extend(guides)
+    center = point(d, 0, v0 - 3.0, -d["pt"] / 2.0)
+    tenon_y = center.y - 5.0
+    tenon_z = shelf.BoundBox.ZMin + 4.0
+    d["cross_tenon_y"] = tenon_y
+    d["cross_tenon_z"] = tenon_z
+    for sign in (-1, 1):
+        x = inner - 2.0 if sign > 0 else -d["tenon_outer"]
+        w = d["tenon_outer"] - inner + 2.0
+        tenon, counts["tenons"] = box(x, tenon_y, tenon_z, w, 26.0, 6.0, 0.8, (0, 0, 1), 0.4)
+        snap, counts["snaps"] = box(x, tenon_y + 22.0, tenon_z + 6.0, w, 2.0, d["snap_h"], 0.4, (0, 0, 1), 0.0)
+        pieces.extend([tenon, snap])
+    shape = fuse(pieces)
+    tools = list(cuts)
+    for x in (d["phone_power_x"], d["phone_volume_x"]):
+        tool, count = local_box(d, x - d["button_relief_w"] / 2.0, d["phone_top"] - d["button_relief_l"] / 2.0, -25.0, d["button_relief_w"], d["button_relief_l"], 40.0, 3.0, (0, 0, 1), 0.0)
+        tools.append(tool)
+    shape = cut(shape, tools)
+    return shape, counts
+
+
+def cheek_profile(d, x, thickness):
+    pad_n = -d["tt"] - d["clearance"] - d["pad_t"]
+    f0 = point(d, 0, -4.0, pad_n)
+    f1 = point(d, 0, d["phone_v0"] + 12.0, pad_n)
+    a = (f0.y - 18.0, 0.0)
+    top = (f1.y + 8.0, f1.z + 8.0)
+    outer_points = [
+        a,
+        (55.0, 0.0),
+        (64.0, 10.0),
+        (68.0, 30.0),
+        (68.0, 55.0),
+        (64.0, 95.0),
+        (58.0, 140.0),
+        (50.0, 180.0),
+        (f1.y + 20.0, f1.z + 6.0),
+        top,
+        (f1.y, f1.z),
+        (f0.y, f0.z),
+        (f0.y - 12.0, f0.z + 3.0),
+        (a[0], 6.0),
+    ]
+    outer_wire = Part.makePolygon([yz(v) for v in outer_points] + [yz(outer_points[0])])
+    shape = Part.Face(outer_wire).extrude(App.Vector(thickness, 0, 0))
+    shape, count = fillet(shape, parallel_edges(shape, (1, 0, 0)), 2.5)
+    shape.translate(App.Vector(x, 0, 0))
+    def front_y(z):
+        return f0.y + (f1.y - f0.y) * (z - f0.z) / (f1.z - f0.z)
+    inner_points = [
+        (front_y(24.0) + 14.0, 24.0),
+        (44.0, 24.0),
+        (54.0, 45.0),
+        (56.0, 85.0),
+        (50.0, 130.0),
+        (40.0, 170.0),
+        (front_y(185.0) + 22.0, 185.0),
+        (front_y(185.0) + 12.0, 185.0),
+        (front_y(170.0) + 13.0, 170.0),
+        (front_y(130.0) + 13.0, 130.0),
+        (front_y(90.0) + 13.0, 90.0),
+        (front_y(50.0) + 13.0, 50.0),
+    ]
+    inner_wire = Part.makePolygon([yz(v) for v in inner_points] + [yz(inner_points[0])])
+    opening = Part.Face(inner_wire).extrude(App.Vector(thickness + 4.0, 0, 0))
+    opening, added = fillet(opening, parallel_edges(opening, (1, 0, 0)), 3.0)
+    count += added
+    opening.translate(App.Vector(x - 2.0, 0, 0))
+    shape = shape.cut(opening).removeSplitter()
+    return shape, count
+
+
+def make_cheek(d, side):
+    sign = 1 if side == "right" else -1
+    x = d["inner_x"] if sign > 0 else -d["outer_x"]
+    shape, count = cheek_profile(d, x, d["cheek_t"])
+    counts = {"profile": count}
+    pieces = [shape]
+    pad_n = -d["tt"] - d["clearance"] - d["pad_t"]
+    for ratio in (d["tablet_pad_low"], d["tablet_pad_high"]):
+        v = d["th"] * ratio
+        px = sign * (d["inner_x"] + d["cheek_t"] / 2.0) - d["cheek_t"] / 2.0
+        pad, added = local_box(d, px, v - d["tablet_pad_h"] / 2.0, pad_n - 0.5, d["cheek_t"], d["tablet_pad_h"], d["pad_t"] + 0.5, 3.0, (0, 0, 1), d["fillet_contact"])
+        pieces.append(pad)
+        counts["pads"] = counts.get("pads", 0) + added
+    stops, added = side_stop_geometry(d, "tablet", sign)
+    pieces.extend(stops)
+    counts["side_stops"] = added
+    tools = []
+    if side == "right":
+        guides, cuts, added = guide_geometry(d, "tablet")
+        pieces.extend(guides)
+        counts["guide"] = added
+        tools.extend(cuts)
+        for ratio in (d["tablet_power_ratio"], d["tablet_volume_ratio"]):
+            x0 = d["tw"] / 2.0 - 4.0
+            tool, added = local_box(d, x0, d["th"] * ratio - d["button_relief_l"] / 2.0, -25.0, d["tablet_guide_outer"] - x0 + 5.0, d["button_relief_l"], 40.0, 3.0, (0, 0, 1), 0.0)
+            tools.append(tool)
+    shape = fuse(pieces)
+    slot_x = d["inner_x"] - d["assembly_clearance"] if sign > 0 else -d["tenon_outer"] - d["assembly_clearance"]
+    slot_w = d["tenon_outer"] - d["inner_x"] + 2.0 * d["assembly_clearance"]
+    base_slot, added = box(slot_x, -d["base_depth"] / 2.0 - 1.0, -0.2, slot_w, 37.0, d["base_h"] + d["snap_h"] + 0.4, 0.8, (0, 0, 1), 0.0)
+    cross_slot, added2 = box(slot_x, 0.0, d["cross_tenon_z"] - d["assembly_clearance"], slot_w, d["cross_tenon_y"] + 26.0 + d["assembly_clearance"], 6.0 + d["snap_h"] + 2.0 * d["assembly_clearance"], 0.8, (0, 0, 1), 0.0)
+    tools.extend([base_slot, cross_slot])
+    shape = cut(shape, tools)
+    return shape, counts
+
+
+def build_shapes(p):
+    d = derive(p)
+    base, base_counts = make_base(d)
+    crossbar, cross_counts = make_crossbar(d)
+    left, left_counts = make_cheek(d, "left")
+    right, right_counts = make_cheek(d, "right")
+    shapes = {"base": base, "left": left, "right": right, "crossbar": crossbar}
+    counts = {"base": base_counts, "left": left_counts, "right": right_counts, "crossbar": cross_counts}
+    d["assembly_reliefs"] = {}
+    for moving in ("base", "crossbar"):
+        for side in ("left", "right"):
+            common = shapes[moving].common(shapes[side])
+            tools = []
+            for solid in common.Solids:
+                if solid.Volume <= 1e-7:
+                    continue
+                bounds = solid.BoundBox
+                margin = d["assembly_clearance"]
+                tools.append(Part.makeBox(bounds.XLength + 2.0 * margin, bounds.YLength + 2.0 * margin, bounds.ZLength + 2.0 * margin, App.Vector(bounds.XMin - margin, bounds.YMin - margin, bounds.ZMin - margin)))
+            if tools:
+                shapes[moving] = cut(shapes[moving], tools)
+                d["assembly_reliefs"][moving + "_" + side] = sum(tool.Volume for tool in tools)
+    return d, shapes, counts
+
+
+def print_shape(shape, name, d):
     result = shape.copy()
+    if name == "crossbar":
+        rotation = App.Rotation(App.Vector(1, 0, 0), d["angle"])
+    elif name == "right":
+        rotation = App.Rotation(App.Vector(0, 1, 0), -90.0)
+    elif name == "left":
+        rotation = App.Rotation(App.Vector(0, 1, 0), 90.0)
+    else:
+        rotation = App.Rotation()
     result.Placement = App.Placement(App.Vector(), rotation).multiply(result.Placement)
+    vertices, triangles = result.tessellate(0.12)
+    result.translate(App.Vector(-min(v.x for v in vertices), -min(v.y for v in vertices), -min(v.z for v in vertices)))
     return result
 
 
-def orientation_candidates():
-    candidates = []
-    seen = set()
-    for rx in (0, 20, -20, 70, -70, 90, -90, 180):
-        for ry in (0, 45, -45, 90, -90):
-            for rz in (0, 15, 30, 45, 60, 75, 90):
-                key = (rx, ry, rz)
-                seen.add(key)
-                candidates.append(key)
-    for rx in range(-60, 61, 30):
-        for ry in range(-60, 61, 30):
-            for rz in range(0, 91, 30):
-                key = (rx, ry, rz)
-                if key not in seen:
-                    candidates.append(key)
-    return candidates
-
-
-def euler_rotation(angles):
-    rx, ry, rz = angles
-    return App.Rotation(App.Vector(0, 0, 1), rz).multiply(
-        App.Rotation(App.Vector(0, 1, 0), ry)
-    ).multiply(App.Rotation(App.Vector(1, 0, 0), rx))
-
-
-def mesh_metrics(shape, rotation):
-    vertices, triangles = shape.tessellate(0.8)
-    rotated = [rotation.multVec(v) for v in vertices]
-    min_z = min(v.z for v in rotated)
+def mesh_metrics(shape):
+    vertices, triangles = shape.tessellate(0.5)
+    minimum = min(v.z for v in vertices)
     overhang = 0.0
     contact = 0.0
     total = 0.0
     for triangle in triangles:
-        a, b, c = (rotated[i] for i in triangle)
-        ab = b.sub(a)
-        ac = c.sub(a)
-        cross = ab.cross(ac)
+        a, b, c = (vertices[i] for i in triangle)
+        cross = b.sub(a).cross(c.sub(a))
         area = cross.Length / 2.0
         if area < 1e-9:
             continue
         normal = cross.normalize()
         total += area
-        if normal.z < -math.cos(math.radians(45)):
+        on_bed = all(abs(v.z - minimum) < 1e-4 for v in (a, b, c))
+        if normal.z < -math.cos(math.radians(45.0)) and not on_bed:
             overhang += area
-        if abs(a.z - min_z) < 1e-4 and abs(b.z - min_z) < 1e-4 and abs(c.z - min_z) < 1e-4 and normal.z < -0.99:
+        if on_bed and normal.z < -0.99:
             contact += area
     return overhang, contact, total
 
 
-def verify_orientations(shape, output_dir):
-    rows = []
-    for angles in orientation_candidates():
-        rotation = euler_rotation(angles)
-        candidate = rotated_shape(shape, rotation)
-        box = candidate.BoundBox
-        dx, dy, dz = box.XLength, box.YLength, box.ZLength
-        score = max(dx / 246.0, dy / 246.0, dz / 251.0)
-        rows.append({"rx": angles[0], "ry": angles[1], "rz": angles[2], "dx": dx, "dy": dy, "dz": dz,
-                     "score": score, "raw_fit": dx <= 256 and dy <= 256 and dz <= 256,
-                     "reserved_fit": dx <= 246 and dy <= 246 and dz <= 251})
-    rows.sort(key=lambda row: row["score"])
-    detailed = []
-    for row in rows[:36]:
-        rotation = euler_rotation((row["rx"], row["ry"], row["rz"]))
-        candidate = rotated_shape(shape, rotation)
-        overhang, contact, total = mesh_metrics(candidate, App.Rotation())
-        row["overhang"] = overhang
-        row["contact"] = contact
-        row["area"] = total
-        detailed.append(row)
-    fitting = [row for row in detailed if row["reserved_fit"] and row["contact"] >= 100]
-    raw_fitting = [row for row in detailed if row["raw_fit"] and row["contact"] >= 100]
-    if fitting:
-        best = min(fitting, key=lambda row: (row["overhang"], -row["contact"], row["score"]))
-        status = "Orientation géométrique avec réserve de 5 mm trouvée ; validation slicer encore requise"
-    elif raw_fitting:
-        best = min(raw_fitting, key=lambda row: (row["overhang"], -row["contact"], row["score"]))
-        status = "Tient sans réserve, mais pas avec la réserve de jupe/support de 5 mm"
-    else:
-        stable = [row for row in detailed if row["contact"] >= 100]
-        pool = stable if stable else detailed
-        best = min(pool, key=lambda row: (row["score"], row.get("overhang", 1e30)))
-        raw_count = sum(1 for row in rows if row["raw_fit"])
-        if raw_count == 0:
-            status = "Aucune des %d orientations testées ne tient même dans le volume brut de 256 mm" % len(rows)
+def add_sheet(doc, p, d):
+    sheet = doc.addObject("Spreadsheet::Sheet", "Parametres")
+    sheet.Label = "Paramètres — modifier puis régénérer"
+    for cell, value in (("A1", "Paramètre"), ("B1", "Valeur"), ("C1", "Unité"), ("D1", "Source / action")):
+        sheet.set(cell, value)
+    row = 2
+    for alias, label, value, unit, note in ROWS:
+        sheet.set("A%d" % row, label)
+        if alias == "section":
+            for column in "ABCD":
+                sheet.setBackground(column + str(row), (0.82, 0.86, 0.90, 1.0))
         else:
-            status = "Aucune orientation avec contact stable ne satisfait la réserve de jupe/support"
-    best["status"] = status
-    best["tested_count"] = len(rows)
-    best["raw_fit_count"] = sum(1 for row in rows if row["raw_fit"])
-    best["reserved_fit_count"] = sum(1 for row in rows if row["reserved_fit"])
-    best["minimum_score"] = rows[0]["score"]
-    best["minimum_rx"] = rows[0]["rx"]
-    best["minimum_ry"] = rows[0]["ry"]
-    best["minimum_rz"] = rows[0]["rz"]
-    best["minimum_dx"] = rows[0]["dx"]
-    best["minimum_dy"] = rows[0]["dy"]
-    best["minimum_dz"] = rows[0]["dz"]
-    fields = ["rx", "ry", "rz", "dx", "dy", "dz", "score", "raw_fit", "reserved_fit", "overhang", "contact", "area"]
-    with open(os.path.join(output_dir, "orientations_impression.csv"), "w", newline="", encoding="utf-8") as handle:
-        writer = csv.DictWriter(handle, fieldnames=fields, extrasaction="ignore")
-        writer.writeheader()
-        for row in detailed:
-            writer.writerow(row)
-    return best, detailed, status
+            sheet.set("B%d" % row, ("%.6f" % p[alias]).rstrip("0").rstrip(".") + ((" " + unit) if unit else ""))
+            sheet.set("C%d" % row, unit)
+            sheet.set("D%d" % row, note)
+            sheet.setAlias("B%d" % row, alias)
+            if "PROVISOIRE" in note or "mesurer" in note.lower() or "valider" in note.lower():
+                sheet.setBackground("B%d" % row, (1.0, 0.84, 0.55, 1.0))
+        row += 1
+    row += 1
+    sheet.set("A%d" % row, "Valeurs dérivées")
+    derived = [
+        ("Largeur totale tablette", d["tw"], "mm"),
+        ("Hauteur totale tablette", d["th"], "mm"),
+        ("Épaisseur totale tablette", d["tt"], "mm"),
+        ("Largeur totale téléphone", d["pw"], "mm"),
+        ("Hauteur totale téléphone", d["ph"], "mm"),
+        ("Épaisseur totale téléphone", d["pt"], "mm"),
+        ("Bas du téléphone dans le plan", d["phone_v0"], "mm"),
+        ("Haut du téléphone dans le plan", d["phone_top"], "mm"),
+        ("Encombrement maximal par axe avec marge", d["reserved"], "mm"),
+    ]
+    for label, value, unit in derived:
+        row += 1
+        sheet.set("A%d" % row, label)
+        sheet.set("B%d" % row, "%.4f %s" % (value, unit))
+        sheet.setBackground("B%d" % row, (0.88, 0.88, 0.88, 1.0))
+    sheet.setColumnWidth("A", 340)
+    sheet.setColumnWidth("B", 150)
+    sheet.setColumnWidth("C", 80)
+    sheet.setColumnWidth("D", 330)
+    sheet.set("F1", "Régénération")
+    sheet.set("F2", "Modifier les cellules puis lancer : SUPPORT_INPUT=Support_2_en_1_parametrique.FCStd SUPPORT_OUTPUT=. freecadcmd scripts/generate_support.py")
+    sheet.set("F3", "Les formes sont reconstruites par le script ; les cellules dérivées grisées sont informatives.")
+    sheet.set("F4", "Les cellules orange demandent une mesure sur les appareils, coques et connecteurs réels.")
+    sheet.setColumnWidth("F", 650)
+    return sheet
 
 
-def export_stl(shape, best, path):
-    rotation = euler_rotation((best["rx"], best["ry"], best["rz"]))
-    oriented = rotated_shape(shape, rotation)
-    box = oriented.BoundBox
-    oriented.Placement = App.Placement(App.Vector(-box.XMin, -box.YMin, -box.ZMin), rotation)
-    temp_doc = App.newDocument("ExportSTL")
-    obj = temp_doc.addObject("Part::Feature", "SupportOriente")
-    obj.Shape = oriented
-    temp_doc.recompute()
-    import Mesh
-    Mesh.export([obj], path)
-    App.closeDocument(temp_doc.Name)
-    return oriented
+def add_object(doc, name, label, shape, group=None):
+    obj = doc.addObject("Part::Feature", name)
+    obj.Label = label
+    obj.Shape = shape
+    if group is not None:
+        group.addObject(obj)
+    return obj
 
 
-def device_shape(device, sheet):
-    if device == "tablet":
-        w = val(sheet, "tablet_w_total")
-        h = val(sheet, "tablet_h_total")
-        t = val(sheet, "tablet_t_total")
-        x = -w / 2
-        y = 0.0
-    else:
-        w = val(sheet, "phone_w_total")
-        h = val(sheet, "phone_h_total")
-        t = val(sheet, "phone_t_total")
-        x = -w / 2
-        y = val(sheet, "phone_y")
-    angle = val(sheet, "angle_inclinaison") + 90.0
-    origin = App.Vector(0, val(sheet, "origin_y"), val(sheet, "origin_z"))
-    global_placement = App.Placement(origin, App.Rotation(App.Vector(1, 0, 0), angle))
-    shape = Part.makeBox(w, h, t)
-    shape.Placement = global_placement.multiply(App.Placement(App.Vector(x, y, 0), App.Rotation()))
-    return shape
+def save_document(path, p, d, shapes, printed, counts, reports):
+    doc = App.newDocument("Support_2_en_1")
+    doc.Label = "Support 2-en-1 MagicPad4 + Galaxy S23 — quatre pièces"
+    add_sheet(doc, p, d)
+    assembly = doc.addObject("App::Part", "Assemblage")
+    assembly.Label = "Assemblage en position d’usage"
+    names = {"base": "01_Base", "left": "02_Flanc_gauche", "right": "03_Flanc_droit", "crossbar": "04_Traverse_telephone"}
+    for key in ("base", "left", "right", "crossbar"):
+        obj = add_object(doc, names[key], names[key], shapes[key], assembly)
+        obj.addProperty("App::PropertyString", "OrientationImpression", "Fabrication")
+        obj.OrientationImpression = reports[key]["orientation"]
+        obj.addProperty("App::PropertyInteger", "CongesAppliques", "Fabrication")
+        obj.CongesAppliques = sum(counts[key].values())
+    add_object(doc, "Reference_MagicPad4", "MagicPad4 — référence non structurelle", device_shape(d, "tablet"), assembly)
+    add_object(doc, "Reference_Galaxy_S23", "Galaxy S23 — référence non structurelle", device_shape(d, "phone"), assembly)
+    print_group = doc.addObject("App::Part", "Orientations_impression")
+    print_group.Label = "Copies orientées pour export STL"
+    for key in ("base", "left", "right", "crossbar"):
+        obj = add_object(doc, "Impression_" + names[key], "STL — " + names[key], printed[key], print_group)
+        obj.Visibility = False
+    doc.addObject("App::FeaturePython", "Regeneration")
+    doc.getObject("Regeneration").addProperty("App::PropertyString", "Commande", "Documentation")
+    doc.getObject("Regeneration").Commande = "SUPPORT_INPUT=Support_2_en_1_parametrique.FCStd SUPPORT_OUTPUT=. freecadcmd scripts/generate_support.py"
+    doc.recompute()
+    doc.saveAs(path)
+    App.closeDocument(doc.Name)
 
 
-def render_views(shape, sheet, output_dir):
+def render_views(path, d, shapes):
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
     from mpl_toolkits.mplot3d.art3d import Poly3DCollection
 
-    views_dir = os.path.join(output_dir, "views")
-    os.makedirs(views_dir, exist_ok=True)
-    tablet = device_shape("tablet", sheet)
-    phone = device_shape("phone", sheet)
-
-    def triangles(obj):
-        vertices, faces = obj.tessellate(0.8)
+    def triangles(shape):
+        vertices, faces = shape.tessellate(0.8)
         return [[(vertices[i].x, vertices[i].y, vertices[i].z) for i in face] for face in faces]
 
-    def render(objects, title, stem):
-        fig = plt.figure(figsize=(11, 8))
-        axis = fig.add_subplot(111, projection="3d")
-        all_points = []
-        for obj, color, alpha in objects:
-            tris = triangles(obj)
-            all_points.extend([point for tri in tris for point in tri])
-            collection = Poly3DCollection(tris, facecolor=color, edgecolor=(0.15, 0.17, 0.20, 0.18), linewidth=0.15, alpha=alpha)
-            axis.add_collection3d(collection)
-        xs, ys, zs = zip(*all_points)
+    def draw(axis, objects):
+        points = []
+        for shape, color, alpha in objects:
+            tris = triangles(shape)
+            points.extend([p for tri in tris for p in tri])
+            axis.add_collection3d(Poly3DCollection(tris, facecolor=color, edgecolor=(0.12, 0.14, 0.17, 0.16), linewidth=0.12, alpha=alpha))
+        xs, ys, zs = zip(*points)
         center = ((min(xs) + max(xs)) / 2, (min(ys) + max(ys)) / 2, (min(zs) + max(zs)) / 2)
-        span = max(max(xs) - min(xs), max(ys) - min(ys), max(zs) - min(zs)) * 0.55
+        span = max(max(xs) - min(xs), max(ys) - min(ys), max(zs) - min(zs)) * 0.56
         axis.set_xlim(center[0] - span, center[0] + span)
         axis.set_ylim(center[1] - span, center[1] + span)
         axis.set_zlim(center[2] - span, center[2] + span)
         axis.set_box_aspect((1, 1, 1))
         axis.view_init(elev=18, azim=-58)
-        axis.set_title(title)
-        axis.set_xlabel("X (mm)")
-        axis.set_ylabel("Y (mm)")
-        axis.set_zlabel("Z (mm)")
-        fig.tight_layout()
-        fig.savefig(os.path.join(views_dir, stem + ".png"), dpi=180)
-        fig.savefig(os.path.join(views_dir, stem + ".svg"))
-        plt.close(fig)
+        axis.set_axis_off()
 
-    render([(shape, "#e8e8e8", 1.0), (tablet, "#4c78a8", 0.72), (phone, "#59a14f", 0.78)],
-           "Vue assemblée de référence — tablette et Galaxy S23 en paysage\nGabarit non validé ; appareils non structurels", "vue_assemblee")
-    render([(shape, "#eeeeee", 1.0)],
-           "Support monobloc seul — dos ouvert et guides à droite\nGabarit non validé", "vue_support_seul")
+    fig = plt.figure(figsize=(11, 8))
+    axis = fig.add_subplot(111, projection="3d")
+    objects = [(shape, "#f2f2f0", 1.0) for shape in shapes.values()]
+    objects.extend([(device_shape(d, "tablet"), "#4c78a8", 0.68), (device_shape(d, "phone"), "#59a14f", 0.72)])
+    draw(axis, objects)
+    axis.set_title("Support 2-en-1 — appareils en paysage dans un même plan incliné")
+    fig.tight_layout()
+    fig.savefig(path, dpi=180)
+    plt.close(fig)
 
 
-def stability_report(shape, sheet):
-    support_volume = shape.Volume
-    support_mass = support_volume / 1000.0 * val(sheet, "pla_density")
-    tablet_mass = val(sheet, "tablet_mass") * 1000.0
-    phone_mass = val(sheet, "phone_mass") * 1000.0
-    support_cg = shape.CenterOfMass
-    tablet = device_shape("tablet", sheet)
-    phone = device_shape("phone", sheet)
-    tablet_cg = tablet.CenterOfMass
-    phone_cg = phone.CenterOfMass
-    total_mass = support_mass + tablet_mass + phone_mass
-    cg = App.Vector(
-        (support_cg.x * support_mass + tablet_cg.x * tablet_mass + phone_cg.x * phone_mass) / total_mass,
-        (support_cg.y * support_mass + tablet_cg.y * tablet_mass + phone_cg.y * phone_mass) / total_mass,
-        (support_cg.z * support_mass + tablet_cg.z * tablet_mass + phone_cg.z * phone_mass) / total_mass,
-    )
-    base_w = val(sheet, "base_w")
-    base_y_min = val(sheet, "base_y_min")
-    base_y_max = base_y_min + val(sheet, "base_depth")
-    force = val(sheet, "push_force") / 1000.0
-    gravity = 9.81
-    weight = total_mass * gravity / 1000.0
-    device_top = max(tablet.BoundBox.ZMax, phone.BoundBox.ZMax)
-    height = max(0.001, device_top / 1000.0)
-    distances = {
-        "+X": base_w / 2000.0 - cg.x / 1000.0,
-        "-X": cg.x / 1000.0 + base_w / 2000.0,
-        "+Y": base_y_max / 1000.0 - cg.y / 1000.0,
-        "-Y": cg.y / 1000.0 - base_y_min / 1000.0,
+def validate_and_export(output, d, shapes, counts):
+    stl_dir = os.path.join(output, "STL")
+    views_dir = os.path.join(output, "views")
+    docs_dir = os.path.join(output, "docs")
+    for directory in (stl_dir, views_dir, docs_dir):
+        os.makedirs(directory, exist_ok=True)
+    filenames = {"base": "01_Base.stl", "left": "02_Flanc_gauche.stl", "right": "03_Flanc_droit.stl", "crossbar": "04_Traverse_telephone.stl"}
+    orientations = {
+        "base": "Base sur Z=0, sans retournement",
+        "left": "Face interne sur le plateau, rotation Y +90°",
+        "right": "Face interne sur le plateau, rotation Y -90° ; guide vertical",
+        "crossbar": "Rotation X de l’angle d’inclinaison ; fentes USB-C ouvertes vers Z+",
     }
-    overturning = {}
-    for direction, distance in distances.items():
-        overturning[direction] = weight * max(0.0, distance) / (force * height)
-    worst_direction = min(overturning, key=overturning.get)
-    worst_overturning = overturning[worst_direction]
-    friction = val(sheet, "friction")
-    sliding = friction * weight / force
-    required_friction = val(sheet, "safety_required") * force / weight
-    worst_distance = distances[worst_direction]
-    required_distance = val(sheet, "safety_required") * force * height / weight
-    required_mass_sliding = val(sheet, "safety_required") * force / (friction * gravity) * 1000.0
-    required_mass_overturning = val(sheet, "safety_required") * force * height / (gravity * worst_distance) * 1000.0 if worst_distance > 0 else float("inf")
-    return {
-        "support_volume_mm3": support_volume,
-        "support_mass_full_g": support_mass,
-        "total_mass_full_g": total_mass,
-        "cg": cg,
-        "weight_n": weight,
-        "force_n": force,
-        "height_m": height,
-        "distances": distances,
-        "overturning": overturning,
-        "worst_direction": worst_direction,
-        "worst_overturning": worst_overturning,
-        "sliding": sliding,
-        "friction": friction,
-        "required_friction": required_friction,
-        "required_distance": required_distance,
-        "required_mass_sliding": required_mass_sliding,
-        "required_mass_overturning": required_mass_overturning,
-        "required": val(sheet, "safety_required"),
+    printed = {key: print_shape(shape, key, d) for key, shape in shapes.items()}
+    tablet = device_shape(d, "tablet")
+    phone = device_shape(d, "phone")
+    reports = {}
+    errors = []
+    assembly_intersections = {}
+    for first, second in itertools.combinations(shapes, 2):
+        volume = shapes[first].common(shapes[second]).Volume
+        key = first + "_" + second
+        assembly_intersections[key] = volume
+        if volume > 1e-4:
+            errors.append("Intersection assemblage %s / %s : %.6f mm³" % (first, second, volume))
+    for key, shape in shapes.items():
+        if not shape.isValid() or len(shape.Solids) != 1:
+            errors.append("%s : solide CAO invalide ou non connexe" % key)
+        tablet_intersection = shape.common(tablet).Volume
+        phone_intersection = shape.common(phone).Volume
+        if tablet_intersection > 1e-5 or phone_intersection > 1e-5:
+            errors.append("%s : intersection appareil %.6f / %.6f mm³" % (key, tablet_intersection, phone_intersection))
+        path = os.path.join(stl_dir, filenames[key])
+        mesh = Mesh.Mesh(printed[key].tessellate(0.12))
+        mesh.removeDuplicatedPoints()
+        mesh.removeDuplicatedFacets()
+        mesh.harmonizeNormals()
+        mesh.write(path)
+        mesh = Mesh.Mesh(path)
+        bounds = mesh.BoundBox
+        dimensions = [bounds.XLength, bounds.YLength, bounds.ZLength]
+        fit = all(value <= d["reserved"] + 1e-4 for value in dimensions)
+        if not fit:
+            errors.append("%s : encombrement %.2f × %.2f × %.2f mm" % (key, *dimensions))
+        solid = mesh.isSolid()
+        nonmanifolds = mesh.hasNonManifolds()
+        intersections = mesh.hasSelfIntersections()
+        if not solid or nonmanifolds or intersections:
+            errors.append("%s : contrôle STL solide=%s non-variétés=%s intersections=%s" % (key, solid, nonmanifolds, intersections))
+        overhang, contact, area = mesh_metrics(printed[key])
+        if abs(bounds.ZMin) > 0.01:
+            errors.append("%s : minimum Z du STL = %.4f mm au lieu de 0" % (key, bounds.ZMin))
+        if contact < 100.0:
+            errors.append("%s : contact plateau insuffisant (%.2f mm²)" % (key, contact))
+        reports[key] = {
+            "file": "STL/" + filenames[key],
+            "orientation": orientations[key],
+            "dimensions_mm": dimensions,
+            "fit_with_margin": fit,
+            "facets": mesh.CountFacets,
+            "solid": solid,
+            "nonmanifolds": nonmanifolds,
+            "self_intersections": intersections,
+            "volume_mm3": shape.Volume,
+            "tablet_intersection_mm3": tablet_intersection,
+            "phone_intersection_mm3": phone_intersection,
+            "overhang_area_mm2": overhang,
+            "bed_contact_area_mm2": contact,
+            "surface_area_mm2": area,
+            "fillets": counts[key],
+        }
+    render_views(os.path.join(views_dir, "assemblee.png"), d, shapes)
+    report = {
+        "status": "CONFORME_AUX_CONTROLES_CAO" if not errors else "ECHEC_CONTROLES_CAO",
+        "errors": errors,
+        "reserved_dimensions_mm": d["reserved"],
+        "machine_dimensions_mm": [d["build_size"]] * 3,
+        "screen_plane": "Faces avant tablette et téléphone dans le plan local N=0",
+        "angle_from_vertical_deg": d["angle"],
+        "assembly_intersections_mm3": assembly_intersections,
+        "assembly_reliefs_mm3": d.get("assembly_reliefs", {}),
+        "parts": reports,
+        "limits": "Contrôles CAO et maillage seulement ; mesures réelles et aperçu Bambu Studio avec jupe/supports requis avant impression.",
     }
-
-
-def write_reports(doc, body, best, detailed, orientation_status, output_dir, docs_dir):
-    sheet = doc.getObject("Parametres")
-    shape = body.Shape
-    box = shape.BoundBox
-    stability = stability_report(shape, sheet)
-    tablet_intersection = shape.common(device_shape("tablet", sheet)).Volume
-    phone_intersection = shape.common(device_shape("phone", sheet)).Volume
-    import Mesh
-    mesh = Mesh.read(os.path.join(output_dir, "Support_2_en_1_GABARIT_NON_VALIDE.stl"))
-    mesh_nonmanifolds = mesh.hasNonManifolds()
-    mesh_self_intersections = mesh.hasSelfIntersections()
-    mesh_solid = mesh.isSolid()
-    required_fillets = ["Conges_Base", "Conges_Contacts"] + ["Fillet_Retainer_%s_%s" % (device, side) for device in ("tablet", "phone") for side in ("G", "D")]
-    missing_fillets = [name for name in required_fillets if doc.getObject(name) is None]
-    best_dx = best["dx"]
-    best_dy = best["dy"]
-    best_dz = best["dz"]
-    raw_fit = best_dx <= 256 and best_dy <= 256 and best_dz <= 256
-    reserved_fit = best_dx <= 246 and best_dy <= 246 and best_dz <= 251
-    required_safety = val(sheet, "safety_required")
-    stability_ok = stability["worst_overturning"] >= required_safety and stability["sliding"] >= required_safety
-    measures_ok = val(sheet, "measures_validated") == 1
-    slicer_ok = val(sheet, "slicer_validated") == 1
-    stability_validated = val(sheet, "stability_validated") == 1
-    mesh_dimensions_ok = abs(mesh.BoundBox.XLength - best_dx) < 0.05 and abs(mesh.BoundBox.YLength - best_dy) < 0.05 and abs(mesh.BoundBox.ZLength - best_dz) < 0.05
-    geometry_ok = tablet_intersection < 1e-6 and phone_intersection < 1e-6 and mesh_solid and not mesh_nonmanifolds and not mesh_self_intersections and mesh_dimensions_ok and not missing_fillets
-    printable = geometry_ok and raw_fit and reserved_fit and stability_ok and measures_ok and slicer_ok and stability_validated
-    status = "CONFORME SOUS RÉSERVE DES MESURES" if printable else "NON VALIDÉ POUR IMPRESSION"
-    body.Statut = status
-    sheet.set("F5", status)
-    doc.recompute()
-
+    with open(os.path.join(docs_dir, "verification.json"), "w", encoding="utf-8") as handle:
+        json.dump(report, handle, ensure_ascii=False, indent=2)
     lines = [
-        "# Rapport de vérification du gabarit",
+        "# Vérification CAO et STL",
         "",
-        "## Verdict",
+        "**%s**" % report["status"],
         "",
-        "**%s.**" % status,
+        "Volume A1 : 256 × 256 × 256 mm. Encombrement maximal contrôlé avec marge : %.1f mm par axe." % d["reserved"],
         "",
-        "Le solide CAO peut être valide sans que le support soit imprimable ou stable. Les cellules orange de `Parametres`, les mesures de `MESURES_A_VALIDER.md` et le contrôle Bambu Studio restent bloquants.",
-        "",
-        "## Solide et paramétrage",
-        "",
-        "- Type du Body : `%s`." % shape.ShapeType,
-        "- Solides connexes : **%d**." % len(shape.Solids),
-        "- Validité noyau OpenCascade : **%s**." % shape.isValid(),
-        "- Intersection volumique support/tablette : **%.6f mm³** ; support/téléphone : **%.6f mm³**." % (tablet_intersection, phone_intersection),
-        "- STL : **%d facettes**, solide=%s, non-variétés=%s, auto-intersections=%s, cotes identiques à l’orientation=%s." % (mesh.CountFacets, mesh_solid, mesh_nonmanifolds, mesh_self_intersections, mesh_dimensions_ok),
-        "- Congés requis manquants : **%s**." % (", ".join(missing_fillets) if missing_fillets else "aucun"),
-        "- Contrôle géométrique global : **%s**." % geometry_ok,
-        "- Volume CAO : **%.1f mm³**." % shape.Volume,
-        "- Dimensions en position d’usage : **%.2f × %.2f × %.2f mm**." % (box.XLength, box.YLength, box.ZLength),
-        "- Tablette et téléphone : **paysage**, tablette en bas et téléphone au-dessus.",
-        "- Plan des faces avant : plan local Z=0 commun ; écart théorique **0,000 mm**, donc conforme à la tolérance de 0,5 mm par construction CAO, hors tolérances FDM.",
-        "- Dos tablette et téléphone : décalés indépendamment de `tablet_back` et `phone_back` pour tenir compte des épaisseurs et coques.",
-        "- Butée basse : **%.2f mm** de recouvrement maximal, à valider contre la bordure active de la dalle." % val(sheet, "butee_bas_h"),
-        "- Paroi courante : **%.2f mm** ; zones porteuses : base %.2f mm et patins supérieurs à 5 mm." % (val(sheet, "paroi"), val(sheet, "base_h")),
-        "- Rayon utile de guidage câble : **%.2f mm** par construction, sous réserve du diamètre et du connecteur réels." % (val(sheet, "cable_inner_r") - val(sheet, "cable_d") / 2 - val(sheet, "cable_clearance")),
-        "- Retenues latérales : **4**, épaisseur **%.2f mm**, agissant sur le châssis en bas sur 8 mm ; jeu théorique avant contact **%.2f mm** par côté, zones et tolérances à valider." % (val(sheet, "paroi"), val(sheet, "jeu_montage")),
-        "- Indicateurs de validation : mesures=%d, slicer=%d, stabilité réelle=%d (1 requis pour chacun)." % (val(sheet, "measures_validated"), val(sheet, "slicer_validated"), val(sheet, "stability_validated")),
-        "",
-        "## Encombrement et orientations d’impression",
-        "",
-        "- Volume machine : **256 × 256 × 256 mm**.",
-        "- Réserve de contrôle : **5 mm par côté en X/Y** et **5 mm en Z**, soit 246 × 246 × 251 mm, pour tenir compte de la jupe et des supports. Cette réserve ne remplace pas le calcul Bambu Studio.",
-        "- Orientations Euler testées : **%d** ; orientations tenant dans le volume brut : **%d**, avec réserve : **%d**. Les 36 meilleures sont dans `orientations_impression.csv`." % (best["tested_count"], best["raw_fit_count"], best["reserved_fit_count"]),
-        "- Encombrement minimal observé parmi les orientations testées : RX **%s°**, RY **%s°**, RZ **%s°** → **%.2f × %.2f × %.2f mm**." % (best["minimum_rx"], best["minimum_ry"], best["minimum_rz"], best["minimum_dx"], best["minimum_dy"], best["minimum_dz"]),
-        "- Orientation exportée, compromis contact/encombrement : RX **%s°**, RY **%s°**, RZ **%s°**." % (best["rx"], best["ry"], best["rz"]),
-        "- Encombrement exporté : **%.2f × %.2f × %.2f mm** ; dépassements bruts X/Y/Z : **%.2f / %.2f / %.2f mm**." % (best_dx, best_dy, best_dz, max(0, best_dx - 256), max(0, best_dy - 256), max(0, best_dz - 256)),
-        "- Tient dans le volume brut : **%s** ; avec réserve : **%s**." % (raw_fit, reserved_fit),
-        "- Surplomb estimé des triangles à plus de 45° : **%.1f mm²** ; contact plan bas estimé : **%.1f mm²**." % (best.get("overhang", float("nan")), best.get("contact", float("nan"))),
-        "- Conclusion : **%s**." % orientation_status,
-        "",
-        "Le STL unique est exporté dans cette orientation, avec Z minimum à zéro. Si les cotes dépassent 256 mm ou la réserve, **il n’est pas déclaré imprimable**. Les supports générés par le slicer peuvent aggraver le dépassement.",
-        "",
-        "## Stabilité rigide sous poussée horizontale de 10 N",
-        "",
-        "Le calcul ci-dessous utilise volontairement le support **plein** à 1,24 g/cm³ : c’est un cas favorable de masse, pas une estimation de la pièce imprimée à 30–40 % de remplissage.",
-        "",
-        "- Masse support plein : **%.1f g** ; masse totale avec appareils : **%.1f g**." % (stability["support_mass_full_g"], stability["total_mass_full_g"]),
-        "- Centre de gravité global : X **%.1f mm**, Y **%.1f mm**, Z **%.1f mm**." % (stability["cg"].x, stability["cg"].y, stability["cg"].z),
-        "- Point haut des appareils : **%.1f mm** ; bras de levier horizontal : **%.3f m**." % (stability["height_m"] * 1000, stability["height_m"]),
-        "- Coefficients de sécurité au renversement : +X %.3f, -X %.3f, +Y %.3f, -Y %.3f." % tuple(stability["overturning"][key] for key in ("+X", "-X", "+Y", "-Y")),
-        "- Cas défavorable : **%s**, CS **%.3f** ; exigé **2,000**." % (stability["worst_direction"], stability["worst_overturning"]),
-        "- Glissement avec μ = **%.2f** (hypothèse non mesurée) : CS **%.3f** ; exigé **2,000**." % (stability["friction"], stability["sliding"]),
-        "- Frottement minimal nécessaire pour CS=2 au glissement avec cette masse : **μ ≥ %.3f**." % stability["required_friction"],
-        "- Masse totale minimale pour CS=2 au glissement avec μ=0,30 : **%.0f g** ; au renversement dans le cas défavorable avec la géométrie actuelle : **%.0f g**." % (stability["required_mass_sliding"], stability["required_mass_overturning"]),
-        "- Distance horizontale minimale entre CdG et bord de bascule pour CS=2 avec la masse actuelle : **%.1f mm**." % (stability["required_distance"] * 1000),
-        "- Verdict stabilité : **%s**." % ("CONFORME dans ce cas favorable" if stability_ok else "NON CONFORME"),
-        "",
-        "Le cas plein surestime généralement la masse imprimée et ne constitue pas une borne conservative pour toutes les distributions de remplissage. Un calcul avec la masse et le centre de gravité réels est indispensable. Il faut revoir la base, un lest éventuel autorisé par le cahier des charges, le frottement ou le niveau de poussée ; aucune validation ne doit être déduite du seul fichier STL.",
-        "",
-        "## Boutons, capteurs et câbles",
-        "",
-        "- Quatre dégagements de boutons et deux guides indépendants sont paramétrés.",
-        "- Leur position est **provisoire** : les valeurs orange ne sont pas des mesures des appareils.",
-        "- L’hypothèse de ports USB-C sur le bord droit en paysage doit être confirmée pour les deux appareils.",
-        "- Les patins arrière localisés doivent être déplacés hors des caméras, microphones, haut-parleurs, capteurs et zones de chauffe après relevés.",
-        "- L’insertion/retrait, l’action des boutons, l’absence d’appui accidentel et le branchement sans dépose doivent être testés physiquement avant validation.",
-        "",
-        "## Réglages et validation restante",
-        "",
-        "Voir `BAMBU_STUDIO.md`. Le présent rapport est un contrôle CAO et un calcul de corps rigide, pas une certification mécanique, pas un calcul de tranchage et pas une validation des tolérances FDM.",
+        "| Pièce | Dimensions STL orientée (mm) | Facettes | Solide | Marge | Intersection appareils |",
+        "|---|---:|---:|---:|---:|---:|",
     ]
+    for key, item in reports.items():
+        lines.append("| %s | %.2f × %.2f × %.2f | %d | %s | %s | %.6f mm³ |" % (item["file"], *item["dimensions_mm"], item["facets"], item["solid"], item["fit_with_margin"], item["tablet_intersection_mm3"] + item["phone_intersection_mm3"]))
+    lines.extend([
+        "",
+        "Intersection volumique maximale entre pièces dans l’assemblage : **%.6f mm³**." % max(assembly_intersections.values()),
+        "",
+        "Les écrans sont dans le même plan par construction. Les contacts sont limités au châssis inférieur et à des patins arrière ; aucun cadre n’entoure les dalles.",
+        "",
+        "Les surfaces de surplomb sont indicatives et ne remplacent pas l’aperçu des couches. Vérifier dans Bambu Studio chaque STL avec jupe et supports, puis confirmer les dégagements sur les appareils et connecteurs réels.",
+        "",
+    ])
+    if errors:
+        lines.extend(["## Erreurs", ""] + ["- " + error for error in errors])
     with open(os.path.join(docs_dir, "VERIFICATION.md"), "w", encoding="utf-8") as handle:
         handle.write("\n".join(lines) + "\n")
-
-    bambu = """# Réglages Bambu Studio recommandés — gabarit non validé
-
-## Machine et matière
-
-- Imprimante : Bambu Lab A1.
-- Buse : 0,4 mm.
-- Matière : PLA blanc.
-- Couche initiale : 0,2 mm, à ajuster après essai d’adhérence.
-- Couches courantes : 0,2 mm.
-
-## Parois et remplissage
-
-- Périmètres : 5.
-- Couches supérieures : 5.
-- Couches inférieures : 5.
-- Remplissage : gyroïde 35 % ; plage admise 30–40 %.
-- Ne pas augmenter le remplissage pour masquer un échec de stabilité : reprise du calcul avec la masse réellement affichée par Bambu Studio.
-
-## Orientation et supports
-
-- Importer l’unique STL fourni, déjà orienté avec le minimum Z à zéro.
-- Ne pas le tourner sans refaire les contrôles d’encombrement et de surplomb.
-- Utiliser les valeurs RX/RY/RZ et les cotes de `VERIFICATION.md` pour identifier l’orientation.
-- Activer les supports uniquement après inspection des zones à plus de 45° ; privilégier les supports arborescents s’ils restent dans le volume.
-- Jupe : 5 mm de réserve testée dans le rapport, à confirmer dans l’aperçu du slicer.
-- Vérifier la hauteur totale, les collisions avec le chariot et l’adhérence de la première couche.
-
-## Contrôle bloquant avant lancement
-
-1. Renseigner toutes les mesures réelles et régénérer les fichiers.
-2. Contrôler les boutons, capteurs, dalles, ports et connecteurs complets.
-3. Dans l’aperçu Bambu Studio, supports et jupe compris, confirmer que toute la pièce tient dans 256 × 256 × 256 mm.
-4. Relever la masse et le centre de gravité estimés, puis refaire le calcul de stabilité avec μ mesuré.
-5. N’imprimer que si les CS renversement et glissement sont au moins égaux à 2 et si tous les dégagements sont validés.
-
-Le fichier fourni est un **gabarit géométrique**, pas une autorisation d’impression.
-"""
-    with open(os.path.join(docs_dir, "BAMBU_STUDIO.md"), "w", encoding="utf-8") as handle:
-        handle.write(bambu)
-    return status, stability_ok, raw_fit, reserved_fit
-
-
-def parameter_smoke_test(doc, body):
-    sheet = doc.getObject("Parametres")
-    cell = None
-    for row in range(2, 120):
-        try:
-            if sheet.getAlias("B%d" % row) == "angle_inclinaison":
-                cell = "B%d" % row
-                break
-        except Exception:
-            pass
-    if cell is None:
-        return "Non testé : cellule angle introuvable"
-    original = sheet.getContents(cell)
-    try:
-        sheet.set(cell, "21 deg")
-        doc.recompute()
-        valid = body.Shape.isValid() and len(body.Shape.Solids) == 1 and "Invalid" not in body.State
-        return "Angle 20° → 21° : %s ; restauration 20°" % ("solide valide" if valid else "ÉCHEC")
-    finally:
-        sheet.set(cell, original)
-        doc.recompute()
+    return printed, reports, errors
 
 
 def main():
     parser = argparse.ArgumentParser()
+    parser.add_argument("--input", default=os.environ.get("SUPPORT_INPUT"))
     parser.add_argument("--output", default=os.environ.get("SUPPORT_OUTPUT", "."))
+    parser.add_argument("--smoke-test", action="store_true", default=os.environ.get("SUPPORT_SMOKE_TEST") == "1")
     args, unknown = parser.parse_known_args()
-    output_dir = os.path.abspath(args.output)
-    os.makedirs(output_dir, exist_ok=True)
-    doc = App.newDocument("Support_2_en_1")
-    doc.Label = "Support 2-en-1 MagicPad4 + Galaxy S23 — gabarit paramétrique"
-    sheet = add_parameter_sheet(doc)
-    body = build_body(doc)
-    doc.recompute()
-    if body.Shape.ShapeType != "Solid" or len(body.Shape.Solids) != 1 or not body.Shape.isValid():
-        raise RuntimeError("Le Body final n’est pas un seul solide valide")
-    smoke = parameter_smoke_test(doc, body)
-    docs_dir = os.path.join(output_dir, "docs")
-    os.makedirs(docs_dir, exist_ok=True)
-    best, detailed, orientation_status = verify_orientations(body.Shape, docs_dir)
-    stl_path = os.path.join(output_dir, "Support_2_en_1_GABARIT_NON_VALIDE.stl")
-    export_stl(body.Shape, best, stl_path)
-    render_views(body.Shape, sheet, output_dir)
-    status, stability_ok, raw_fit, reserved_fit = write_reports(doc, body, best, detailed, orientation_status, output_dir, docs_dir)
-    fcstd_path = os.path.join(output_dir, "Support_2_en_1_parametrique.FCStd")
-    doc.saveAs(fcstd_path)
-    App.closeDocument(doc.Name)
-    check = App.openDocument(fcstd_path)
-    check_body = check.getObject("Support_Monobloc")
-    reopened = check_body.Shape.isValid() and len(check_body.Shape.Solids) == 1
-    expression_count = sum(len(obj.ExpressionEngine) for obj in check.Objects if hasattr(obj, "ExpressionEngine"))
-    App.closeDocument(check.Name)
-    summary = [
-        "Statut : " + status,
-        "FCStd : " + os.path.basename(fcstd_path),
-        "STL : " + os.path.basename(stl_path),
-        "Solide rouvert valide : " + str(reopened),
-        "Expressions : " + str(expression_count),
-        "Test paramétrique : " + smoke,
-        "Orientation : RX %s RY %s RZ %s" % (best["rx"], best["ry"], best["rz"]),
-        "Encombrement orienté : %.2f x %.2f x %.2f mm" % (best["dx"], best["dy"], best["dz"]),
-        "Volume brut / réserve : %s / %s" % (raw_fit, reserved_fit),
-        "Stabilité : " + str(stability_ok),
-    ]
-    with open(os.path.join(docs_dir, "generation_summary.txt"), "w", encoding="utf-8") as handle:
-        handle.write("\n".join(summary) + "\n")
-    print("\n".join(summary))
+    output = os.path.abspath(args.output)
+    os.makedirs(output, exist_ok=True)
+    p = read_parameters(os.path.abspath(args.input)) if args.input else default_parameters()
+    d, shapes, counts = build_shapes(p)
+    printed, reports, errors = validate_and_export(output, d, shapes, counts)
+    fcstd = os.path.join(output, "Support_2_en_1_parametrique.FCStd")
+    save_document(fcstd, p, d, shapes, printed, counts, reports)
+    if args.smoke_test and not errors:
+        changed = dict(p)
+        changed["angle"] += 1.0
+        changed["tablet_case_w"] += 2.0
+        changed["phone_case_t"] += 1.0
+        test_d, test_shapes, test_counts = build_shapes(changed)
+        if not all(shape.isValid() and len(shape.Solids) == 1 for shape in test_shapes.values()):
+            errors.append("Test paramétrique échoué")
+    summary = {
+        "fcstd": os.path.basename(fcstd),
+        "stl": [reports[key]["file"] for key in reports],
+        "errors": errors,
+        "dimensions": {key: reports[key]["dimensions_mm"] for key in reports},
+        "smoke_test": bool(args.smoke_test),
+    }
+    with open(os.path.join(output, "docs", "generation_summary.json"), "w", encoding="utf-8") as handle:
+        json.dump(summary, handle, ensure_ascii=False, indent=2)
+    print(json.dumps(summary, ensure_ascii=False, indent=2))
+    if errors:
+        raise RuntimeError(" ; ".join(errors))
 
 
-try:
+if __name__ == "__main__" or __name__ == os.path.splitext(os.path.basename(__file__))[0]:
     main()
-except Exception:
-    import traceback
-    traceback.print_exc()
-    raise

@@ -1,0 +1,33 @@
+{
+  "fcstd": "Support_2_en_1_parametrique.FCStd",
+  "stl": [
+    "STL/01_Base.stl",
+    "STL/02_Flanc_gauche.stl",
+    "STL/03_Flanc_droit.stl",
+    "STL/04_Traverse_telephone.stl"
+  ],
+  "errors": [],
+  "dimensions": {
+    "base": [
+      235.0,
+      120.0,
+      16.66617202758789
+    ],
+    "left": [
+      210.16220092773438,
+      127.4374008178711,
+      29.600000381469727
+    ],
+    "right": [
+      210.16220092773438,
+      127.4374008178711,
+      60.20000076293945
+    ],
+    "crossbar": [
+      239.14999389648438,
+      33.20000076293945,
+      56.849998474121094
+    ]
+  },
+  "smoke_test": true
+}

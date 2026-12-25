@@ -1,0 +1,10 @@
+Statut : NON VALIDÉ POUR IMPRESSION
+FCStd : Support_2_en_1_parametrique.FCStd
+STL : Support_2_en_1_GABARIT_NON_VALIDE.stl
+Solide rouvert valide : True
+Expressions : 365
+Test paramétrique : Angle 20° → 21° : solide valide ; restauration 20°
+Orientation : RX -70 RY -90 RZ 60
+Encombrement orienté : 277.33 x 139.96 x 313.90 mm
+Volume brut / réserve : False / False
+Stabilité : False

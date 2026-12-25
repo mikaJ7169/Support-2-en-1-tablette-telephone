@@ -584,7 +584,7 @@ def verify_orientations(shape, output_dir):
     best["minimum_dz"] = rows[0]["dz"]
     fields = ["rx", "ry", "rz", "dx", "dy", "dz", "score", "raw_fit", "reserved_fit", "overhang", "contact", "area"]
     with open(os.path.join(output_dir, "orientations_impression.csv"), "w", newline="", encoding="utf-8") as handle:
-        writer = csv.DictWriter(handle, fieldnames=fields, extrasaction="ignore")
+        writer = csv.DictWriter(handle, fieldnames=fields, extrasaction="ignore", lineterminator="\n")
         writer.writeheader()
         for row in detailed:
             writer.writerow(row)
@@ -665,7 +665,12 @@ def render_views(shape, sheet, output_dir):
         axis.set_zlabel("Z (mm)")
         fig.tight_layout()
         fig.savefig(os.path.join(views_dir, stem + ".png"), dpi=180)
-        fig.savefig(os.path.join(views_dir, stem + ".svg"))
+        svg_path = os.path.join(views_dir, stem + ".svg")
+        fig.savefig(svg_path)
+        with open(svg_path, "r", encoding="utf-8") as handle:
+            svg_lines = [line.rstrip() for line in handle.read().splitlines()]
+        with open(svg_path, "w", encoding="utf-8", newline="\n") as handle:
+            handle.write("\n".join(svg_lines) + "\n")
         plt.close(fig)
 
     render([(shape, "#e8e8e8", 1.0), (tablet, "#4c78a8", 0.72), (phone, "#59a14f", 0.78)],

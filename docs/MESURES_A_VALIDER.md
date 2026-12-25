@@ -1,72 +1,61 @@
-# Mesures réelles à valider avant toute impression
+# Mesures à valider avant l’impression définitive
 
-Le gabarit ne doit pas être imprimé tant que les lignes marquées « bloquantes » ne sont pas renseignées et que les dégagements n’ont pas été contrôlés avec les appareils et les câbles réellement utilisés.
+Le modèle nominal utilise les dimensions constructeur des appareils sans coque. Les valeurs orange de la feuille `Parametres` sont des enveloppes de conception, pas des mesures des accessoires réels.
 
-## 1. Appareils et coques — bloquant
+## 1. Appareils et coques
 
-Pour la HONOR MagicPad4 globale 12,3 pouces et le Samsung Galaxy S23 **standard**, sans confusion avec les versions Plus, Ultra ou FE :
+Pour la HONOR MagicPad4 globale et le Samsung Galaxy S23 **standard** :
 
-- largeur, hauteur et épaisseur maximales, appareils seuls ;
 - largeur, hauteur et épaisseur maximales avec chaque coque envisagée ;
-- rayon des coins et déport éventuel des coques ;
-- masse réelle de chaque ensemble appareil + coque ;
-- planéité et zones du châssis arrière pouvant recevoir un appui sans déformation ;
-- largeur des bordures actives autour de chaque dalle, notamment en bas, pour vérifier que les butées ne recouvrent aucun pixel.
+- rayon des coins et éventuel déport de la coque ;
+- bordures actives autour des dalles, notamment les bordures basses ;
+- zones arrière planes pouvant recevoir les patins sans deformation.
 
-Les dimensions nominales utilisées pour le prédimensionnement sont uniquement 273,4 × 178,8 × 4,8 mm pour la tablette et 146,3 × 70,9 × 7,6 mm pour le téléphone. En orientation paysage, la largeur du support utilise 273,4 mm pour la tablette et 146,3 mm pour le téléphone ; leurs hauteurs dans le plan sont respectivement 178,8 mm et 70,9 mm.
+Renseigner `tablet_case_w`, `tablet_case_h`, `tablet_case_t` et les paramètres équivalents `phone_case_*`. Les valeurs nulles correspondent aux appareils seuls. Vérifier après régénération que les quatre pièces conservent leur marge d’impression.
 
-## 2. USB-C et câbles — bloquant
+## 2. Ports USB-C et connecteurs complets
 
-Pour chaque appareil :
+Les guides sont placés à droite par construction, avec une position de port initialement centrée sur le bord droit de chaque appareil. Relever pour chaque appareil :
 
-- bord portant le port USB-C dans l’orientation paysage retenue ;
-- position du centre du port depuis les bords gauche, bas et face avant ;
-- largeur et hauteur de l’ouverture du port ;
-- espace disponible autour du port pour le connecteur complet ;
-- sens d’insertion et course nécessaire pour brancher et débrancher sans retirer l’appareil.
+- bord portant réellement l’USB-C dans l’orientation paysage choisie ;
+- position du centre du port dans le plan et dans l’épaisseur ;
+- espace disponible autour du port ;
+- course nécessaire pour brancher et débrancher sans retirer l’appareil.
 
-Pour chacun des **deux connecteurs USB-C complets réellement utilisés** :
+Pour chacun des deux connecteurs réellement utilisés :
 
-- longueur, largeur et épaisseur maximales du surmoulage ;
-- rayon et forme de la sortie de câble ;
-- diamètre maximal du câble, y compris gaine et éventuelle protection ;
+- largeur, épaisseur et longueur du surmoulage complet ;
+- diamètre maximal du câble et de sa protection ;
 - longueur rigide derrière le connecteur ;
-- effort de traction admissible sans endommager le port.
+- rayon de courbure acceptable.
 
-Il faut confirmer que les deux ouvertures indépendantes acceptent les connecteurs complets, que le rayon de courbure utile reste au moins égal à 20 mm et que la retenue ne transmet pas la traction au port.
+Ajuster `tablet_port_ratio`, `phone_port_ratio`, `connector_v`, `connector_n`, `cable_slot` et les longueurs de guides. Les enveloppes initiales de 18 × 12 mm et la fente de 6 mm ne sont pas des mesures constructeur. Essayer les deux branchements et retraits sans démonter le support.
 
-## 3. Boutons et commandes — bloquant
+## 3. Boutons d’alimentation et de volume
 
-Relever pour l’alimentation et chaque partie de la bascule de volume, sur les deux appareils :
+Relever la position et la saillie de chaque bouton avec les coques :
 
-- bord concerné ;
-- position du centre et longueur de chaque bouton depuis deux bords de référence ;
-- largeur, hauteur et saillie du bouton ou de la coque ;
-- course d’appui et espace nécessaire pour un doigt ;
-- zone à garder libre pour éviter tout appui accidentel lors de l’insertion et du retrait.
+- tablette : `tablet_power_ratio`, `tablet_volume_ratio` ;
+- téléphone en paysage : `phone_power_x`, `phone_volume_x` sur le bord supérieur ;
+- longueur et largeur des zones libres : `button_relief_l`, `button_relief_w`.
 
-Les cotes correspondantes dans `Parametres` sont provisoires. Les dégagements doivent être déplacés et redimensionnés à partir de ces mesures, puis testés avec les appareils installés.
+Vérifier l’appui avec un doigt, l’absence de déclenchement accidentel pendant l’insertion et l’accessibilité téléphone installé en paysage.
 
-## 4. Zones à ne pas masquer — bloquant
+## 4. Caméras, capteurs, micros et haut-parleurs
 
-Cartographier sur chaque appareil, avec coque le cas échéant :
+Cartographier les ouvertures et zones sensibles sur les châssis et à l’arrière. Déplacer si nécessaire :
 
-- caméras avant et arrière, flash et capteurs ;
-- microphones et haut-parleurs ;
-- connecteurs autres que les deux USB-C utilisés ;
-- grilles d’aération et zones de dissipation ;
-- boutons, dalles et bords sensibles au toucher ;
-- étiquettes ou surfaces arrière incompatibles avec un appui localisé.
+- les patins tablette avec `tablet_pad_low`, `tablet_pad_high` et `tablet_pad_h` ;
+- les patins téléphone avec `phone_pad_x`, `phone_pad_w` et `phone_pad_h` ;
+- les butées latérales avec `side_stop_h` et `side_stop_t`, en vérifiant les haut-parleurs et micros des bords inférieurs ;
+- les guides et dégagements de boutons.
 
-Déplacer les patins arrière et butées hors de ces zones. Un dos ouvert ne suffit pas à garantir qu’un patin localisé ne masque pas une caméra ou un microphone.
+Le dos ouvert ne suffit pas à garantir qu’un patin localisé ne masque pas une caméra, un microphone ou une grille. Contrôler aussi les connecteurs autres que les deux USB-C utilisés.
 
-## 5. Stabilité et impression — bloquant
+## 5. Assemblage et impression
 
-- coefficient de frottement réel entre la base PLA et le bureau, à sec et avec poussière ;
-- effort horizontal maximal raisonnablement applicable et point d’application ;
-- masse réelle imprimée, obtenue dans Bambu Studio avec les réglages retenus ;
-- centre de gravité de l’ensemble support + appareils + câbles ;
-- orientation d’impression, jupe, supports et encombrement calculés dans Bambu Studio ;
-- adhérence de la première couche et possibilité de retirer la pièce sans la déformer.
-
-Le calcul de stabilité fourni avec le gabarit utilise une poussée de 10 N et un coefficient de sécurité exigé de 2. Toute valeur inférieure à 2 constitue un échec, même si le solide CAO et le STL sont géométriquement valides.
+- Essayer les tenons et ergots après impression, sans appareils, puis ajuster `assembly_clearance` et `snap_h` si nécessaire.
+- Vérifier que les appareils se posent sur les châssis, butées latérales et patins sans contacter les dalles ni se décaler latéralement.
+- Dans Bambu Studio, importer chaque STL sans le tourner et contrôler le tranchage avec jupe et supports.
+- Confirmer que chaque job complet tient dans 256 × 256 × 256 mm et que la pièce se détache sans déformation.
+- Essayer enfin la mise en place, le retrait et les manipulations courantes avec les deux appareils et les deux câbles.

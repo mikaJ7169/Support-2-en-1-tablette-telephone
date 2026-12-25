@@ -1,0 +1,142 @@
+{
+  "status": "CONFORME_AUX_CONTROLES_CAO",
+  "errors": [],
+  "reserved_dimensions_mm": 240.0,
+  "machine_dimensions_mm": [
+    256.0,
+    256.0,
+    256.0
+  ],
+  "screen_plane": "Faces avant tablette et téléphone dans le plan local N=0",
+  "angle_from_vertical_deg": 18.0,
+  "assembly_intersections_mm3": {
+    "base_left": 0.0,
+    "base_right": 0.0,
+    "base_crossbar": 0.0,
+    "left_right": 0.0,
+    "left_crossbar": 0.0,
+    "right_crossbar": 0.0
+  },
+  "assembly_reliefs_mm3": {
+    "crossbar_left": 1.3422965873852415,
+    "crossbar_right": 73.79075097971226
+  },
+  "parts": {
+    "base": {
+      "file": "STL/01_Base.stl",
+      "orientation": "Base sur Z=0, sans retournement",
+      "dimensions_mm": [
+        235.0,
+        120.0,
+        16.66617202758789
+      ],
+      "fit_with_margin": true,
+      "facets": 59232,
+      "solid": true,
+      "nonmanifolds": false,
+      "self_intersections": false,
+      "volume_mm3": 173754.23804779781,
+      "tablet_intersection_mm3": 0.0,
+      "phone_intersection_mm3": 0.0,
+      "overhang_area_mm2": 1021.5473146014979,
+      "bed_contact_area_mm2": 25925.74927669845,
+      "surface_area_mm2": 61786.3774679955,
+      "fillets": {
+        "base": 28,
+        "shelf": 28,
+        "lip": 24,
+        "tenon": 28,
+        "snap": 4
+      }
+    },
+    "left": {
+      "file": "STL/02_Flanc_gauche.stl",
+      "orientation": "Face interne sur le plateau, rotation Y +90°",
+      "dimensions_mm": [
+        210.16220092773438,
+        127.4374008178711,
+        29.600000381469727
+      ],
+      "fit_with_margin": true,
+      "facets": 27426,
+      "solid": true,
+      "nonmanifolds": false,
+      "self_intersections": false,
+      "volume_mm3": 71624.872744089,
+      "tablet_intersection_mm3": 0.0,
+      "phone_intersection_mm3": 0.0,
+      "overhang_area_mm2": 536.4542207598982,
+      "bed_contact_area_mm2": 6859.197916317746,
+      "surface_area_mm2": 25577.74121780814,
+      "fillets": {
+        "profile": 26,
+        "pads": 56,
+        "side_stops": 8
+      }
+    },
+    "right": {
+      "file": "STL/03_Flanc_droit.stl",
+      "orientation": "Face interne sur le plateau, rotation Y -90° ; guide vertical",
+      "dimensions_mm": [
+        210.16220092773438,
+        127.4374008178711,
+        60.20000076293945
+      ],
+      "fit_with_margin": true,
+      "facets": 45984,
+      "solid": true,
+      "nonmanifolds": false,
+      "self_intersections": false,
+      "volume_mm3": 90701.52247098,
+      "tablet_intersection_mm3": 0.0,
+      "phone_intersection_mm3": 0.0,
+      "overhang_area_mm2": 740.0840157418542,
+      "bed_contact_area_mm2": 6924.454964683442,
+      "surface_area_mm2": 31620.792341351076,
+      "fillets": {
+        "profile": 26,
+        "pads": 56,
+        "side_stops": 8,
+        "guide": 72
+      }
+    },
+    "crossbar": {
+      "file": "STL/04_Traverse_telephone.stl",
+      "orientation": "Rotation X de l’angle d’inclinaison ; fentes USB-C ouvertes vers Z+",
+      "dimensions_mm": [
+        239.14999389648438,
+        33.20000076293945,
+        56.849998474121094
+      ],
+      "fit_with_margin": true,
+      "facets": 107904,
+      "solid": true,
+      "nonmanifolds": false,
+      "self_intersections": false,
+      "volume_mm3": 73081.87618019918,
+      "tablet_intersection_mm3": 0.0,
+      "phone_intersection_mm3": 0.0,
+      "overhang_area_mm2": 3796.420264631749,
+      "bed_contact_area_mm2": 2432.0898119404555,
+      "surface_area_mm2": 28869.374451538653,
+      "fillets": {
+        "shelf": 28,
+        "lip": 24,
+        "pads": 28,
+        "side_stops": 16,
+        "guide": 72,
+        "tenons": 28,
+        "snaps": 4
+      }
+    }
+  },
+  "limits": "Contrôles CAO et maillage seulement ; mesures réelles et aperçu Bambu Studio avec jupe/supports requis avant impression.",
+  "step": {
+    "file": "Support_2_en_1_assemble.step",
+    "imported_objects": 4,
+    "imported_solids": 4,
+    "valid": true,
+    "volume_mm3": 409162.5102676111,
+    "max_bounds_delta_mm": 8.526512829121202e-14
+  }
+}
